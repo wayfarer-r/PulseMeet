@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   CheckCircle2,
   Cpu,
+  Crown,
   Database,
   FolderCheck,
   RefreshCw,
@@ -10,6 +12,11 @@ import {
   XCircle
 } from 'lucide-vue-next'
 import { fetchSystemHealth, type SystemHealthInfo } from '@/api/system'
+import { useAuthStore } from '@/stores/auth'
+
+const router = useRouter()
+const authStore = useAuthStore()
+const greetingName = computed(() => authStore.user?.memberName || '用户')
 
 const loading = ref(false)
 const health = ref<SystemHealthInfo | null>(null)
@@ -41,22 +48,35 @@ onMounted(loadHealth)
     <section class="pm-glass-card pm-glass-static p-6 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
       <div class="space-y-2 max-w-2xl">
         <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
-          PulseMeet AI 工作台
+          欢迎回来，{{ greetingName }}
         </h1>
         <p class="text-sm md:text-base text-slate-600 leading-relaxed">
-          面向桌面与办公场景的智能会议录制、FFmpeg 音视频归档与 Whisper AI 纪要检索平台。当前已完成阶段 1 工程基建与数据层联通。
+          当前身份：
+          <span class="font-semibold text-sky-700">{{ authStore.isMember ? `尊享会员（剩余 ${authStore.user?.remainingDays} 天）` : '普通用户' }}</span>
+          · 单次会议倒计时上限
+          <span class="font-semibold text-slate-800 tabular-nums">{{ Math.round((authStore.user?.maxMeetingDurationSec ?? 180) / 60) }} 分钟</span>。
         </p>
       </div>
 
-      <button
-        type="button"
-        class="pm-btn-gradient px-5 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-        :disabled="loading"
-        @click="loadHealth"
-      >
-        <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
-        <span>{{ loading ? '检测中...' : '刷新引擎探针' }}</span>
-      </button>
+      <div class="flex items-center gap-3 shrink-0">
+        <button
+          type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white/65 hover:bg-white/90 border border-white/80 text-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+          @click="router.push('/membership')"
+        >
+          <Crown class="w-4 h-4 text-sky-600" aria-hidden="true" />
+          <span>会员中心</span>
+        </button>
+        <button
+          type="button"
+          class="pm-btn-gradient px-5 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer"
+          :disabled="loading"
+          @click="loadHealth"
+        >
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
+          <span>{{ loading ? '检测中...' : '刷新引擎探针' }}</span>
+        </button>
+      </div>
     </section>
 
     <!-- 后端联通错误提示 -->
@@ -157,9 +177,9 @@ onMounted(loadHealth)
           <div class="font-semibold text-emerald-900">阶段 1 · 基建与数据层</div>
           <div class="text-xs text-emerald-800 mt-1">已完成并可运行联调</div>
         </div>
-        <div class="pm-glass-tile p-3.5">
-          <div class="font-semibold text-slate-800">阶段 2 · 用户与会员</div>
-          <div class="text-xs text-slate-600 mt-1">注册登录、模拟充值与单测</div>
+        <div class="pm-glass-tile p-3.5 !bg-emerald-100/40 !border-emerald-300/60 cursor-pointer" @click="router.push('/membership')">
+          <div class="font-semibold text-emerald-900">阶段 2 · 用户与会员</div>
+          <div class="text-xs text-emerald-800 mt-1">已完成（点击进入会员中心）</div>
         </div>
         <div class="pm-glass-tile p-3.5">
           <div class="font-semibold text-slate-800">阶段 3 · 会议与 FFmpeg</div>

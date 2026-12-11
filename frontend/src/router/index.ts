@@ -1,9 +1,18 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '@/layouts/AppShell.vue'
+import AuthView from '@/views/AuthView.vue'
 import DashboardView from '@/views/DashboardView.vue'
+import MembershipView from '@/views/MembershipView.vue'
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue'
+import { useAuthStore } from '@/stores/auth'
 
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/auth',
+    name: 'auth',
+    component: AuthView,
+    meta: { title: '账号登录与注册', public: true }
+  },
   {
     path: '/',
     component: AppShell,
@@ -21,7 +30,7 @@ const routes: RouteRecordRaw[] = [
         component: ModulePlaceholderView,
         meta: {
           title: '实时会议室',
-          stageHint: '阶段 3 交付：屏幕共享 + 摄像头画中画 + 倒计时 + MediaRecorder 录制与 FFmpeg 自动封装。'
+          stageHint: '阶段 3 交付：屏幕共享 + 摄像头画中画 + 动态倒计时 + MediaRecorder 录制与 FFmpeg 自动封装。'
         }
       },
       {
@@ -45,28 +54,44 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'membership',
         name: 'membership',
-        component: ModulePlaceholderView,
-        meta: {
-          title: '会员时长中心',
-          stageHint: '阶段 2 交付：月/季/年会员套餐（30/90/120天）、模拟扫码充值与有效期精确累加。'
-        }
+        component: MembershipView,
+        meta: { title: '会员时长中心' }
       }
     ]
   },
   {
-    path: '/auth',
-    name: 'auth',
-    component: ModulePlaceholderView,
-    meta: {
-      title: '账号登录与注册',
-      stageHint: '阶段 2 交付：完整账号注册（重复与格式校验）、BCrypt 登录鉴权与安全退出拦截。'
-    }
+    path: '/:pathMatch(.*)*',
+    redirect: '/dashboard'
   }
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+  const isPublic = Boolean(to.meta.public)
+
+  if (!authStore.isAuthenticated) {
+    if (isPublic) return true
+    return { path: '/auth', query: { redirect: to.fullPath } }
+  }
+
+  if (!authStore.profileLoaded) {
+    try {
+      await authStore.fetchProfile()
+    } catch {
+      return { path: '/auth', query: { redirect: to.fullPath } }
+    }
+  }
+
+  if (to.path === '/auth') {
+    return { path: '/dashboard' }
+  }
+
+  return true
 })
 
 export default router

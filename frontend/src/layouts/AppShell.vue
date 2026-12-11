@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Activity,
   Crown,
   FileSearch,
   Film,
   Home,
+  LogOut,
   Video
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
@@ -29,6 +31,34 @@ function navigate(path: string) {
   if (route.path !== path) {
     router.push(path)
   }
+}
+
+async function handleSafeLogout() {
+  if (authStore.isRecordingMeeting) {
+    await ElMessageBox.alert(
+      '检测到当前有正在进行的会议录制。为防止音视频数据丢失，请先回到实时会议室点击“结束并保存会议”，再退出登录。',
+      '无法直接退出登录',
+      {
+        type: 'warning',
+        confirmButtonText: '我知道了'
+      }
+    )
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm('确定要安全退出当前账号吗？退出后将立即销毁本地与服务端登录凭证。', '安全退出确认', {
+      type: 'info',
+      confirmButtonText: '确认退出',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+
+  await authStore.logout()
+  ElMessage.success('已安全退出登录')
+  router.replace('/auth')
 }
 </script>
 
@@ -80,25 +110,43 @@ function navigate(path: string) {
         </nav>
       </div>
 
-      <!-- 底部当前用户状态卡片 -->
-      <div class="pm-glass-tile p-3.5 !rounded-2xl">
-        <div class="flex items-center gap-3">
+      <!-- 底部当前用户状态卡片与安全退出 -->
+      <div class="pm-glass-tile pm-glass-static p-3.5 !rounded-2xl space-y-3">
+        <div
+          class="flex items-center gap-3 cursor-pointer"
+          @click="navigate('/membership')"
+          title="点击前往会员中心"
+        >
           <div
             class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold text-white shrink-0"
             style="background: linear-gradient(135deg, #0284c7, #0d9488)"
           >
-            {{ authStore.user?.memberName?.slice(0, 1) || '访' }}
+            {{ authStore.user?.memberName?.slice(0, 1) || '会' }}
           </div>
           <div class="min-w-0 flex-1">
             <div class="text-sm font-semibold text-slate-900 truncate">
-              {{ authStore.user?.memberName || '未登录访客' }}
+              {{ authStore.user?.memberName || '已登录用户' }}
             </div>
-            <div class="text-xs text-emerald-700 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-              <span>{{ authStore.isMember ? `会员 · 剩余 ${authStore.user?.remainingDays} 天` : '阶段 1 骨架就绪' }}</span>
+            <div class="text-xs flex items-center gap-1.5" :class="authStore.isMember ? 'text-emerald-700' : 'text-slate-500'">
+              <span
+                class="w-1.5 h-1.5 rounded-full inline-block"
+                :class="authStore.isMember ? 'bg-emerald-500' : 'bg-slate-400'"
+              />
+              <span class="truncate tabular-nums">
+                {{ authStore.isMember ? `尊享会员 · 剩 ${authStore.user?.remainingDays} 天` : '普通用户 · 可升级' }}
+              </span>
             </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          class="w-full py-2 px-3 rounded-xl text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50/70 border border-white/60 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          @click="handleSafeLogout"
+        >
+          <LogOut class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>安全退出登录</span>
+        </button>
       </div>
     </aside>
 
@@ -112,6 +160,15 @@ function navigate(path: string) {
         </div>
 
         <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/60 hover:bg-white/85 border border-white/80 text-slate-700 transition-colors cursor-pointer"
+            @click="navigate('/membership')"
+          >
+            <Crown class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+            <span>{{ authStore.isMember ? `会员剩余 ${authStore.user?.remainingDays} 天` : '升级会员时长' }}</span>
+          </button>
+
           <button
             type="button"
             class="pm-btn-gradient px-4 py-2 rounded-xl text-sm flex items-center gap-2 cursor-pointer"
