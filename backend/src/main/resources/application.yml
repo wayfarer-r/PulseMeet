@@ -1,0 +1,113 @@
+server:
+  port: 8080
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: pulsemeet-backend
+  config:
+    import: optional:classpath:application-local.yml
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:pulse_meet}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:change_me}
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 500MB
+      max-request-size: 500MB
+      file-size-threshold: 10MB
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+# Sa-Token 配置（同时支持请求头 token 与 Query 参数 ?token=，适配视频 Range 与 SSE）
+sa-token:
+  token-name: token
+  timeout: 604800
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-read-header: true
+  is-read-cookie: false
+  is-read-body: false
+  is-log: false
+
+# Knife4j / Springdoc OpenAPI 3 配置
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  group-configs:
+    - group: 'default'
+      paths-to-match: '/api/**'
+      packages-to-scan: com.pulsemeet.controller
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+# PulseMeet 核心业务与引擎配置
+meeting:
+  storage:
+    # 使用无中文字符的独立目录，避免 Windows 下外部音视频命令行工具路径编码异常
+    root-dir: ${MEETING_STORAGE_DIR:D:/pulsemeet-storage}
+  ffmpeg:
+    path: ${FFMPEG_PATH:ffmpeg}
+    timeout-seconds: 600
+  whisper:
+    # 可选值：api（云端兼容 OpenAI 接口）| local（本地 whisper.cpp / faster-whisper）
+    mode: ${WHISPER_MODE:api}
+    api:
+      base-url: ${WHISPER_API_BASE_URL:https://api.openai.com/v1}
+      api-key: ${WHISPER_API_KEY:}
+      model: ${WHISPER_API_MODEL:whisper-1}
+      language: zh
+      timeout-seconds: 180
+    local:
+      # 本地模式支持 whisper-cli (whisper.cpp) 或 python faster-whisper 封装脚本
+      command: ${WHISPER_LOCAL_CMD:whisper-cli}
+      model-path: ${WHISPER_LOCAL_MODEL:D:/pulsemeet-storage/models/ggml-base.bin}
+      language: zh
+      timeout-seconds: 900
+  llm:
+    enabled: ${LLM_ENABLED:false}
+    base-url: ${LLM_BASE_URL:https://api.deepseek.com/v1}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:deepseek-chat}
+    timeout-seconds: 90
+  limits:
+    # 普通用户单次会议倒计时上限（秒）：默认 3 分钟
+    normal-max-duration-sec: 180
+    # 会员用户单次会议倒计时上限（秒）：默认 60 分钟
+    member-max-duration-sec: 3600
+
+logging:
+  level:
+    com.pulsemeet: info

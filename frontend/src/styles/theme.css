@@ -1,0 +1,222 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* PulseMeet AI Light Neo-Glass Design Tokens */
+  --pm-bg-sky: #dff3ff;
+  --pm-bg-mint: #e3faf2;
+  --pm-bg-sand: #fdf3e5;
+  --pm-bg-base: #f4f9fc;
+
+  --pm-glass-surface: rgba(255, 255, 255, 0.62);
+  --pm-glass-surface-mid: rgba(255, 255, 255, 0.46);
+  --pm-glass-surface-end: rgba(255, 255, 255, 0.54);
+  --pm-glass-tile: rgba(255, 255, 255, 0.5);
+  --pm-glass-strong: rgba(255, 255, 255, 0.76);
+  --pm-glass-sidebar: rgba(255, 255, 255, 0.54);
+  --pm-glass-border: rgba(255, 255, 255, 0.74);
+  --pm-glass-border-subtle: rgba(148, 163, 184, 0.2);
+  --pm-glass-border-active: rgba(14, 165, 233, 0.45);
+
+  --pm-brand-start: #0ea5e9;
+  --pm-brand-end: #0d9488;
+  --pm-brand-solid: #0284c7;
+
+  --pm-ink-primary: #0f172a;
+  --pm-ink-secondary: #475569;
+  --pm-ink-muted: #64748b;
+
+  --pm-success: #059669;
+  --pm-warning: #d97706;
+  --pm-danger: #e11d48;
+
+  /* Element Plus 主题变量对齐 */
+  --el-color-primary: #0284c7;
+  --el-color-primary-light-3: #38bdf8;
+  --el-color-primary-light-5: #7dd3fc;
+  --el-color-primary-light-7: #bae6fd;
+  --el-color-primary-light-9: #e0f2fe;
+  --el-color-success: #059669;
+  --el-color-warning: #d97706;
+  --el-color-danger: #e11d48;
+  --el-border-radius-base: 12px;
+  --el-font-family: 'Plus Jakarta Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    color: var(--pm-ink-primary);
+    font-family: var(--el-font-family);
+    background-color: var(--pm-bg-base);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 可见的键盘焦点环，满足可访问性规范 */
+  :focus-visible {
+    outline: 2px solid var(--pm-brand-solid);
+    outline-offset: 2px;
+  }
+}
+
+/* 浅色清透晕染画布背景（大范围柔边过渡，色块如水彩自然晕开） */
+.pm-ambient-canvas {
+  background-color: #eef6fb;
+  background-image:
+    radial-gradient(ellipse 58% 54% at 10% 14%, rgba(125, 211, 252, 0.34) 0%, rgba(186, 230, 253, 0.14) 48%, transparent 74%),
+    radial-gradient(ellipse 56% 50% at 50% 8%, rgba(167, 243, 208, 0.32) 0%, rgba(209, 250, 229, 0.12) 50%, transparent 75%),
+    radial-gradient(ellipse 54% 52% at 92% 18%, rgba(254, 215, 170, 0.36) 0%, rgba(255, 237, 213, 0.14) 48%, transparent 74%),
+    radial-gradient(ellipse 52% 52% at 20% 86%, rgba(186, 230, 253, 0.3) 0%, transparent 72%),
+    radial-gradient(ellipse 58% 54% at 84% 86%, rgba(153, 246, 228, 0.28) 0%, transparent 72%);
+  background-attachment: fixed;
+}
+
+/* 磨砂雾面玻璃主卡片：高模糊 + 轻提亮低饱和，透出背景色时呈柔和淡化晕染 */
+.pm-glass-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    var(--pm-glass-surface) 0%,
+    var(--pm-glass-surface-mid) 56%,
+    var(--pm-glass-surface-end) 100%
+  );
+  backdrop-filter: blur(32px) saturate(122%) brightness(1.06);
+  -webkit-backdrop-filter: blur(32px) saturate(122%) brightness(1.06);
+  border: 1px solid var(--pm-glass-border);
+  border-radius: 20px;
+  box-shadow:
+    0 10px 30px -14px rgba(15, 23, 42, 0.08),
+    0 2px 6px -2px rgba(14, 165, 233, 0.05),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.12);
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    background 240ms ease;
+}
+
+.pm-glass-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    420px circle at 18% 0%,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(224, 242, 254, 0.14) 42%,
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-glass-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 18px 38px -14px rgba(14, 165, 233, 0.14),
+    0 6px 16px -6px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98);
+}
+
+.pm-glass-card:hover::before {
+  opacity: 1;
+}
+
+/* 嵌套内层小方格：更轻盈的雾面晕染与克制悬浮上浮 */
+.pm-glass-tile {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  backdrop-filter: blur(22px) saturate(118%) brightness(1.05);
+  -webkit-backdrop-filter: blur(22px) saturate(118%) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 16px;
+  box-shadow:
+    0 6px 18px -10px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms ease,
+    border-color 240ms ease,
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-glass-tile:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 12px 24px -10px rgba(14, 165, 233, 0.13),
+    0 2px 6px -2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+/* 静态玻璃容器（用于无需整体上浮的大块布局容器或警告条） */
+.pm-glass-static:hover {
+  transform: none;
+}
+
+.pm-glass-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(244, 250, 255, 0.44) 100%);
+  backdrop-filter: blur(34px) saturate(120%) brightness(1.05);
+  -webkit-backdrop-filter: blur(34px) saturate(120%) brightness(1.05);
+  border-right: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 4px 0 24px -12px rgba(15, 23, 42, 0.05);
+}
+
+.pm-btn-gradient {
+  background: linear-gradient(135deg, var(--pm-brand-start) 0%, var(--pm-brand-end) 100%);
+  color: #ffffff;
+  border: none;
+  font-weight: 600;
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+  box-shadow: 0 10px 20px -8px rgba(14, 165, 233, 0.45);
+}
+
+.pm-btn-gradient:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 14px 24px -8px rgba(13, 148, 136, 0.45);
+}
+
+.pm-btn-gradient:active {
+  transform: translateY(1px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 关键字高亮样式（安全渲染） */
+.pm-highlight {
+  background-color: #bae6fd;
+  color: #0c4a6e;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
