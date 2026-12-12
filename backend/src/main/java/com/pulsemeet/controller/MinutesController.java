@@ -2,13 +2,18 @@ package com.pulsemeet.controller;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.pulsemeet.common.Result;
+import com.pulsemeet.dto.UpdateMinutesRequest;
 import com.pulsemeet.service.MinutesPipelineService;
+import com.pulsemeet.service.MinutesSearchService;
 import com.pulsemeet.vo.MinutesDetailVO;
 import com.pulsemeet.vo.MinutesListItemVO;
+import com.pulsemeet.vo.MinutesSearchResultVO;
 import com.pulsemeet.vo.TranscribeProgressVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,15 +22,39 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 
-@Tag(name = "AI 会议纪要与 SSE 进度")
+@Tag(name = "AI 会议纪要、全文检索与 SSE 进度")
 @RestController
 @RequestMapping("/api/minutes")
 @RequiredArgsConstructor
 public class MinutesController {
 
     private final MinutesPipelineService minutesPipelineService;
+    private final MinutesSearchService minutesSearchService;
+
+    @Operation(summary = "关键字全文检索（MySQL ngram + LIKE 兜底）与日期/状态筛选")
+    @GetMapping("/search")
+    public Result<MinutesSearchResultVO> search(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "status", required = false) Integer status
+    ) {
+        long uid = StpUtil.getLoginIdAsLong();
+        return Result.ok(minutesSearchService.search(uid, keyword, startDate, endDate, status));
+    }
+
+    @Operation(summary = "在线编辑并保存会议纪要（同步更新 MySQL 与本地归档文件）")
+    @PutMapping("/{meetingId}")
+    public Result<MinutesDetailVO> update(
+            @PathVariable Long meetingId,
+            @Valid @RequestBody UpdateMinutesRequest req
+    ) {
+        long uid = StpUtil.getLoginIdAsLong();
+        return Result.ok("纪要已保存并同步本地归档文件", minutesSearchService.updateMinutes(uid, meetingId, req));
+    }
 
     @Operation(summary = "查询当前用户的会议纪要列表")
     @GetMapping

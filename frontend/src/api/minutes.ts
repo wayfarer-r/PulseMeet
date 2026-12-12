@@ -53,12 +53,41 @@ export interface MinutesDetail {
   updateTime: string
 }
 
+export interface MinutesSearchResult {
+  keyword: string
+  totalMeetings: number
+  totalMatches: number
+  items: MinutesListItem[]
+}
+
+export interface MinutesSearchParams {
+  keyword?: string
+  startDate?: string
+  endDate?: string
+  status?: number | null
+}
+
+export interface UpdateMinutesPayload {
+  title: string
+  summaryMd: string
+  content: string
+  segments?: TranscriptSegmentItem[]
+}
+
 export function listMinutesApi() {
   return requestData<MinutesListItem[]>(http.get('/minutes'))
 }
 
+export function searchMinutesApi(params: MinutesSearchParams) {
+  return requestData<MinutesSearchResult>(http.get('/minutes/search', { params }))
+}
+
 export function getMinutesDetailApi(meetingId: number) {
   return requestData<MinutesDetail>(http.get(`/minutes/${meetingId}`))
+}
+
+export function updateMinutesApi(meetingId: number, payload: UpdateMinutesPayload) {
+  return requestData<MinutesDetail>(http.put(`/minutes/${meetingId}`, payload))
 }
 
 export function retranscribeMinutesApi(meetingId: number) {
