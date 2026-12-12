@@ -122,6 +122,8 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
+                    <!-- 避免 Windows 中文项目路径下 spring-boot:run 派生子进程时 classpath 编码错位导致找不到主类 -->
+                    <fork>false</fork>
                     <excludes>
                         <exclude>
                             <groupId>org.projectlombok</groupId>
