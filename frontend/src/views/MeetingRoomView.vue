@@ -27,6 +27,7 @@ import {
   type MeetingItem
 } from '@/api/meeting'
 import { MeetingMediaController } from '@/utils/meetingRecorder'
+import TranscribeProgressCard from '@/components/TranscribeProgressCard.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -700,18 +701,29 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <!-- 实时 SSE Whisper 转录进度 -->
+        <TranscribeProgressCard v-if="savedMeeting" :meeting-id="savedMeeting.id" />
+
         <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
             class="pm-btn-gradient px-6 py-2.5 rounded-xl text-sm flex items-center gap-2 cursor-pointer"
-            @click="router.push('/recordings')"
+            @click="router.push({ path: '/minutes', query: { meetingId: String(savedMeeting?.id || '') } })"
           >
-            <Film class="w-4 h-4" aria-hidden="true" />
-            <span>前往 FFmpeg 录制库立即回放</span>
+            <CheckCircle2 class="w-4 h-4" aria-hidden="true" />
+            <span>前往 AI 纪要中心查看</span>
           </button>
           <button
             type="button"
-            class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/75 hover:bg-white border border-white/90 text-slate-700 cursor-pointer"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 flex items-center gap-2 cursor-pointer"
+            @click="router.push('/recordings')"
+          >
+            <Film class="w-4 h-4" aria-hidden="true" />
+            <span>前往录制库回放</span>
+          </button>
+          <button
+            type="button"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/60 hover:bg-white border border-white/80 text-slate-600 cursor-pointer"
             @click="resetToNewMeeting"
           >
             发起下一场会议

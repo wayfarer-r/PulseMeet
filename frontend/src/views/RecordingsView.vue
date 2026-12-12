@@ -20,6 +20,7 @@ import {
   listMeetingsApi,
   type MeetingItem
 } from '@/api/meeting'
+import TranscribeProgressCard from '@/components/TranscribeProgressCard.vue'
 
 const router = useRouter()
 
@@ -308,6 +309,24 @@ onMounted(loadMeetings)
             class="pm-glass-tile pm-glass-static py-14 text-center text-sm text-slate-500"
           >
             该会议未生成有效 MP4 视频文件（可能处于进行中或已取消）。
+          </div>
+
+          <!-- 关联 Whisper AI 转录 SSE 进度与重转 -->
+          <div v-if="selectedMeeting.hasAudio" class="space-y-2.5">
+            <TranscribeProgressCard
+              :meeting-id="selectedMeeting.id"
+              @completed="loadMeetings"
+              @failed="loadMeetings"
+            />
+            <div class="flex justify-end">
+              <button
+                type="button"
+                class="text-xs font-semibold text-sky-700 hover:text-sky-900 underline underline-offset-4 cursor-pointer"
+                @click="router.push({ path: '/minutes', query: { meetingId: String(selectedMeeting.id) } })"
+              >
+                在 AI 纪要中心查看结构化摘要与逐字稿 →
+              </button>
+            </div>
           </div>
 
           <!-- 本地落盘路径详情 -->

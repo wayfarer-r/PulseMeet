@@ -4,7 +4,7 @@ import AuthView from '@/views/AuthView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import MeetingRoomView from '@/views/MeetingRoomView.vue'
 import MembershipView from '@/views/MembershipView.vue'
-import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue'
+import MinutesCenterView from '@/views/MinutesCenterView.vue'
 import RecordingsView from '@/views/RecordingsView.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -41,11 +41,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'minutes',
         name: 'minutes',
-        component: ModulePlaceholderView,
-        meta: {
-          title: 'AI 纪要与检索',
-          stageHint: '阶段 4/5 交付：Whisper 双策略转录、SSE 实时进度、关键字高亮全文检索与时间戳联动跳转。'
-        }
+        component: MinutesCenterView,
+        meta: { title: 'AI 纪要与检索' }
       },
       {
         path: 'membership',

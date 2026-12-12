@@ -185,9 +185,9 @@ onMounted(loadHealth)
           <div class="font-semibold text-emerald-900">阶段 3 · 会议与 FFmpeg</div>
           <div class="text-xs text-emerald-800 mt-1">已完成（点击进入会议室）</div>
         </div>
-        <div class="pm-glass-tile p-3.5">
-          <div class="font-semibold text-slate-800">阶段 4 · Whisper & SSE</div>
-          <div class="text-xs text-slate-600 mt-1">双引擎转录与实时推送</div>
+        <div class="pm-glass-tile p-3.5 !bg-emerald-100/40 !border-emerald-300/60 cursor-pointer" @click="router.push('/minutes')">
+          <div class="font-semibold text-emerald-900">阶段 4 · Whisper & SSE</div>
+          <div class="text-xs text-emerald-800 mt-1">已完成（点击查看 AI 纪要）</div>
         </div>
         <div class="pm-glass-tile p-3.5">
           <div class="font-semibold text-slate-800">阶段 5 · 检索与答辩</div>
