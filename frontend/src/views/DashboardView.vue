@@ -181,9 +181,9 @@ onMounted(loadHealth)
           <div class="font-semibold text-emerald-900">阶段 2 · 用户与会员</div>
           <div class="text-xs text-emerald-800 mt-1">已完成（点击进入会员中心）</div>
         </div>
-        <div class="pm-glass-tile p-3.5">
-          <div class="font-semibold text-slate-800">阶段 3 · 会议与 FFmpeg</div>
-          <div class="text-xs text-slate-600 mt-1">屏幕共享录制、MP4/WAV</div>
+        <div class="pm-glass-tile p-3.5 !bg-emerald-100/40 !border-emerald-300/60 cursor-pointer" @click="router.push('/meeting-room')">
+          <div class="font-semibold text-emerald-900">阶段 3 · 会议与 FFmpeg</div>
+          <div class="text-xs text-emerald-800 mt-1">已完成（点击进入会议室）</div>
         </div>
         <div class="pm-glass-tile p-3.5">
           <div class="font-semibold text-slate-800">阶段 4 · Whisper & SSE</div>

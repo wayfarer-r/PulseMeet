@@ -2,8 +2,10 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '@/layouts/AppShell.vue'
 import AuthView from '@/views/AuthView.vue'
 import DashboardView from '@/views/DashboardView.vue'
+import MeetingRoomView from '@/views/MeetingRoomView.vue'
 import MembershipView from '@/views/MembershipView.vue'
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue'
+import RecordingsView from '@/views/RecordingsView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const routes: RouteRecordRaw[] = [
@@ -27,20 +29,14 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'meeting-room',
         name: 'meeting-room',
-        component: ModulePlaceholderView,
-        meta: {
-          title: '实时会议室',
-          stageHint: '阶段 3 交付：屏幕共享 + 摄像头画中画 + 动态倒计时 + MediaRecorder 录制与 FFmpeg 自动封装。'
-        }
+        component: MeetingRoomView,
+        meta: { title: '实时会议室' }
       },
       {
         path: 'recordings',
         name: 'recordings',
-        component: ModulePlaceholderView,
-        meta: {
-          title: 'FFmpeg 录制库',
-          stageHint: '阶段 3/4 交付：会议录制归档管理、Range 视频分片回放与手动重新转录触发。'
-        }
+        component: RecordingsView,
+        meta: { title: 'FFmpeg 录制库' }
       },
       {
         path: 'minutes',
