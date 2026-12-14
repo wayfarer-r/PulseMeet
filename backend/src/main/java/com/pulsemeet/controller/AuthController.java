@@ -58,7 +58,7 @@ public class AuthController {
     public ResponseEntity<Result<Void>> logout(HttpServletRequest request) {
         authService.logout();
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, buildTokenCookie("", request).maxAge(Duration.ZERO).toString())
+                .header(HttpHeaders.SET_COOKIE, buildTokenCookie("", request, Duration.ZERO).toString())
                 .body(Result.ok());
     }
 
@@ -75,12 +75,16 @@ public class AuthController {
     }
 
     private ResponseCookie buildTokenCookie(String token, HttpServletRequest request) {
+        return buildTokenCookie(token, request, Duration.ofSeconds(tokenTimeoutSeconds));
+    }
+
+    private ResponseCookie buildTokenCookie(String token, HttpServletRequest request, Duration maxAge) {
         return ResponseCookie.from(tokenName, token)
                 .httpOnly(true)
                 .secure(request.isSecure())
                 .path("/api")
                 .sameSite("Strict")
-                .maxAge(Duration.ofSeconds(tokenTimeoutSeconds))
+                .maxAge(maxAge)
                 .build();
     }
 }
