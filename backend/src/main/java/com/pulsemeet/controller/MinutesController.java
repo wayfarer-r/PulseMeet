@@ -75,7 +75,7 @@ public class MinutesController {
         return Result.ok("已启动异步转录任务", minutesPipelineService.triggerManualTranscribe(uid, meetingId));
     }
 
-    @Operation(summary = "SSE 实时订阅会议转录进度（支持 ?token= 查询参数鉴权）")
+    @Operation(summary = "SSE 实时订阅会议转录进度（使用登录 Cookie 鉴权）")
     @GetMapping(value = "/{meetingId}/progress", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribeProgress(@PathVariable Long meetingId) {
         return minutesPipelineService.subscribeProgress(StpUtil.getLoginIdAsLong(), meetingId);

@@ -10,9 +10,16 @@ import com.pulsemeet.vo.LoginVO;
 import com.pulsemeet.vo.UserProfileVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Duration;
 
 @Tag(name = "认证与账号管理")
 @RestController
@@ -22,6 +29,12 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @Value("${sa-token.token-name}")
+    private String tokenName;
+
+    @Value("${sa-token.timeout}")
+    private long tokenTimeoutSeconds;
+
     @Operation(summary = "会议用户注册")
     @PostMapping("/register")
     public Result<UserProfileVO> register(@Valid @RequestBody RegisterRequest req) {
@@ -30,15 +43,23 @@ public class AuthController {
 
     @Operation(summary = "账号密码登录")
     @PostMapping("/login")
-    public Result<LoginVO> login(@Valid @RequestBody LoginRequest req) {
-        return Result.ok("登录成功", authService.login(req));
+    public ResponseEntity<Result<LoginVO>> login(
+            @Valid @RequestBody LoginRequest req,
+            HttpServletRequest request
+    ) {
+        LoginVO login = authService.login(req);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, buildTokenCookie(login.getToken(), request).toString())
+                .body(Result.ok("登录成功", login));
     }
 
     @Operation(summary = "安全退出登录")
     @PostMapping("/logout")
-    public Result<Void> logout() {
+    public ResponseEntity<Result<Void>> logout(HttpServletRequest request) {
         authService.logout();
-        return Result.ok();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, buildTokenCookie("", request).maxAge(Duration.ZERO).toString())
+                .body(Result.ok());
     }
 
     @Operation(summary = "获取当前登录用户信息及会员态")
@@ -51,5 +72,15 @@ public class AuthController {
     @PutMapping("/profile")
     public Result<UserProfileVO> updateProfile(@Valid @RequestBody UpdateProfileRequest req) {
         return Result.ok("资料已更新", authService.updateProfile(StpUtil.getLoginIdAsLong(), req));
+    }
+
+    private ResponseCookie buildTokenCookie(String token, HttpServletRequest request) {
+        return ResponseCookie.from(tokenName, token)
+                .httpOnly(true)
+                .secure(request.isSecure())
+                .path("/api")
+                .sameSite("Strict")
+                .maxAge(Duration.ofSeconds(tokenTimeoutSeconds))
+                .build();
     }
 }

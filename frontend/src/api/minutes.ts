@@ -1,4 +1,4 @@
-import http, { requestData, TOKEN_STORAGE_KEY } from './http'
+import http, { requestData } from './http'
 
 export interface TranscriptSegmentItem {
   id: number
@@ -95,8 +95,7 @@ export function retranscribeMinutesApi(meetingId: number) {
 }
 
 export function buildMinutesExportUrl(meetingId: number, format: 'md' | 'txt' = 'md'): string {
-  const token = encodeURIComponent(localStorage.getItem(TOKEN_STORAGE_KEY) || '')
-  return `/api/minutes/${meetingId}/export?format=${format}&token=${token}`
+  return `/api/minutes/${meetingId}/export?format=${format}`
 }
 
 /**
@@ -110,9 +109,8 @@ export function subscribeTranscribeProgress(
     onError?: () => void
   }
 ): () => void {
-  const token = encodeURIComponent(localStorage.getItem(TOKEN_STORAGE_KEY) || '')
-  const url = `/api/minutes/${meetingId}/progress?token=${token}`
-  const source = new EventSource(url)
+  const url = `/api/minutes/${meetingId}/progress`
+  const source = new EventSource(url, { withCredentials: true })
 
   const handleProgress = (raw: MessageEvent) => {
     try {

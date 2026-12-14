@@ -41,7 +41,7 @@ mybatis-plus:
     db-config:
       id-type: auto
 
-# Sa-Token 配置（同时支持请求头 token 与 Query 参数 ?token=，适配视频 Range 与 SSE）
+# Sa-Token 配置（API 请求头鉴权；媒体与 SSE 使用 HttpOnly Cookie）
 sa-token:
   token-name: token
   timeout: 604800
@@ -50,7 +50,7 @@ sa-token:
   is-share: false
   token-style: uuid
   is-read-header: true
-  is-read-cookie: false
+  is-read-cookie: true
   is-read-body: false
   is-log: false
 

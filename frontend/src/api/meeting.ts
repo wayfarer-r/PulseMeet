@@ -1,4 +1,4 @@
-import http, { requestData, TOKEN_STORAGE_KEY } from './http'
+import http, { requestData } from './http'
 
 export interface MeetingItem {
   id: number
@@ -68,17 +68,15 @@ export function deleteMeetingApi(meetingId: number) {
 }
 
 /**
- * 拼接带 Sa-Token 查询参数的 Range 视频流地址，供 <video src="..."> 直接拖动播放
+ * 拼接使用认证 Cookie 的 Range 视频流地址，供 <video src="..."> 直接拖动播放
  */
 export function buildVideoStreamUrl(meetingId: number): string {
-  const token = encodeURIComponent(localStorage.getItem(TOKEN_STORAGE_KEY) || '')
-  return `/api/meetings/${meetingId}/video?token=${token}`
+  return `/api/meetings/${meetingId}/video`
 }
 
 /**
- * 拼接带 Sa-Token 查询参数的 WAV 音频下载地址
+ * 拼接使用认证 Cookie 的 WAV 音频下载地址
  */
 export function buildAudioDownloadUrl(meetingId: number): string {
-  const token = encodeURIComponent(localStorage.getItem(TOKEN_STORAGE_KEY) || '')
-  return `/api/meetings/${meetingId}/audio?token=${token}`
+  return `/api/meetings/${meetingId}/audio`
 }

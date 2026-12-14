@@ -101,6 +101,12 @@ pnpm dev
 
 - 前端访问地址：`http://localhost:3000`（已自动避开 Windows Hyper-V 保留端口段 `5147–5246`）
 
+### Windows 双击一键启动
+
+双击项目根目录的 `start-pulsemeet.bat`，脚本会启动前后端终端窗口；前端就绪后自动打开 `http://localhost:3000`。首次运行时，如果前端依赖尚未安装，会按 `pnpm-lock.yaml` 自动安装。
+
+启动前请确保 MySQL 8 已运行，且已按上方步骤初始化 `pulse_meet` 数据库。默认数据库连接配置为 `localhost:3306`、用户 `root`；请在 `backend/src/main/resources/application-local.yml` 或环境变量中配置本机凭据。
+
 ### 5. 运行全部 JUnit 5 自动化单元测试
 
 ```powershell
