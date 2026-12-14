@@ -32,14 +32,14 @@ flowchart LR
 
 ## 二、 环境准备清单
 
-| 组件 | 要求版本 | 本机已验证版本 | 说明 |
-| :--- | :--- | :--- | :--- |
-| **JDK** | Java 17 (LTS) | `JDK 17.0.12` (`D:\JDK\jdk-17.0.12`) | 后端脚本自动局部切换 JDK 17，不影响系统全局 `JAVA_HOME` |
-| **Maven** | 3.8+ | `Apache Maven 3.9.6` | 后端构建与运行 JUnit 5 测试 |
-| **MySQL** | 8.0+ | `MySQL 8.0.44` (`ngram_token_size=2`) | 需开启 MySQL 服务，默认库名 `pulse_meet` |
-| **FFmpeg** | 5.0+ | `FFmpeg 8.1.1` | 需加入系统 `PATH`（或在 `application.yml` 指定 `FFMPEG_PATH`） |
-| **Node.js / pnpm** | Node 18+ | `Node v24.15.0` / `pnpm` | 前端开发与打包 |
-| **Whisper（二选一）** | 云端 API 或 `whisper.cpp` | 默认 `api` 模式 | 联网配置 `WHISPER_API_KEY`；断网切换 `local` + `whisper-cli` + `ggml-base.bin` |
+| 组件 | 版本要求 | 说明 |
+| :--- | :--- | :--- |
+| **JDK** | Java 17 (LTS) | 后端启动脚本使用当前终端的 `JAVA_HOME` 或 `PATH`，不改系统级配置 |
+| **Maven** | 3.8+ | 后端构建与运行 JUnit 5 测试 |
+| **MySQL** | 8.0+ | 需开启 MySQL 服务，默认库名 `pulse_meet` |
+| **FFmpeg** | 5.0+ | 录制归档需要；加入 `PATH` 或通过 `FFMPEG_PATH` 指定 |
+| **Node.js / pnpm** | Node 18+ | 前端开发与打包 |
+| **Whisper（二选一）** | 云端 API 或 `whisper.cpp` | 配置云端 `WHISPER_API_KEY`；或使用 `local` + `whisper-cli` + 模型文件 |
 
 ---
 
@@ -48,10 +48,18 @@ flowchart LR
 ### 1. 初始化数据库（首次运行）
 
 ```powershell
-Get-Content -Raw -Encoding UTF8 'd:\aaa面向对象\finalwork\backend\sql\schema.sql' | mysql -u root -p997100095xy --default-character-set=utf8mb4
+Get-Content -Raw -Encoding UTF8 '.\backend\sql\schema.sql' | mysql -u root -p --default-character-set=utf8mb4
 ```
 
-> 如需修改数据库密码，可通过环境变量 `DB_PASSWORD` 覆盖，或编辑 [backend/src/main/resources/application.yml](backend/src/main/resources/application.yml)。
+MySQL 会提示输入本机密码。后端默认连接 `localhost:3306`、数据库 `pulse_meet`、用户 `root`；按本机配置在启动后端的同一终端设置覆盖值，例如：
+
+```powershell
+$env:DB_USERNAME = "root"
+$env:DB_PASSWORD = "你的本机MySQL密码"
+# 如数据库不在本机或使用非默认端口，也可设置 DB_HOST、DB_PORT、DB_NAME
+```
+
+这些环境变量只对当前终端及其启动的进程生效，不会进入 Git 提交。也可在 `backend/src/main/resources/application-local.yml` 配置个人覆盖项；该文件已被 `.gitignore` 忽略，不要提交密码或 API Key。
 
 ### 2. 配置 Whisper 与可选大模型 Key（可选，不配置也可完整演示注册/会员/录制/手动编辑与检索）
 
@@ -76,17 +84,18 @@ $env:LLM_MODEL = "deepseek-chat"
 ### 3. 一键启动后端（端口 `8080`）
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File d:\aaa面向对象\finalwork\backend\start-backend.ps1
+powershell -ExecutionPolicy Bypass -File .\backend\start-backend.ps1
 ```
 
 - 健康检查探针：`http://localhost:8080/api/health`
 - Knife4j 在线接口文档：`http://localhost:8080/doc.html`
+- 基本功能不需要 Whisper 或 LLM Key；录制归档需要安装 FFmpeg，AI 转写需要配置 Whisper API 或本地 Whisper。
 
 ### 4. 一键启动前端（端口 `3000`）
 
 ```powershell
-cd d:\aaa面向对象\finalwork\frontend
-pnpm install
+Set-Location .\frontend
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
@@ -95,9 +104,7 @@ pnpm dev
 ### 5. 运行全部 JUnit 5 自动化单元测试
 
 ```powershell
-$env:JAVA_HOME = 'D:\JDK\jdk-17.0.12'
-$env:Path = "$env:JAVA_HOME\bin;$env:Path"
-cd d:\aaa面向对象\finalwork\backend
+Set-Location .\backend
 mvn test
 ```
 
