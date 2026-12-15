@@ -1,17 +1,25 @@
 # ============================================================================
 # PulseMeet AI 独立测试环境覆盖配置 (Active Profile: test)
-# 遵循四重隔离规范：不抢占研发 8080 端口，不污染研发 D:/pulsemeet-storage 本地存储目录
+# 遵循四重隔离规范：
+# 1. 数据库隔离至独立测试库 pulse_meet_test，绝不触碰研发 pulse_meet 主库
+# 2. 本地存储隔离至 ./target/test-storage，绝不触碰 D:/pulsemeet-storage
+# 3. 端口隔离采用 MockMvc / 随机端口，绝不抢占 8080 端口
 # ============================================================================
 
 spring:
   datasource:
-    # 默认兼容本机数据库配置；可通过环境变量 DB_TEST_NAME 指向独立测试库（如 pulse_meet_test）实现库级物理隔离
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_TEST_NAME:${DB_NAME:pulse_meet}}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_TEST_NAME:pulse_meet_test}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
 
 meeting:
   storage:
-    # 物理沙箱隔离：测试生成的所有临时视频/音频/纪要均落入独立 target/test-storage，绝不触碰 D:/pulsemeet-storage
     root-dir: ${MEETING_TEST_STORAGE_DIR:./target/test-storage}
+  # 始终使用本地测试替身，避免开发机的真实 API 配置参与测试。
+  whisper:
+    mode: api
+    api:
+      api-key: ""
+      base-url: http://127.0.0.1:1/v1
   llm:
-    # 测试默认关闭外部大模型在线请求，保障离线可重复稳定断言规则降级链路
-    enabled: ${TEST_LLM_ENABLED:false}
+    enabled: false
+    api-key: ""
+    base-url: http://127.0.0.1:1/v1

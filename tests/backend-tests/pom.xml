@@ -146,7 +146,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>-Dfile.encoding=UTF-8</argLine>
+                    <!-- Windows 下使用短路径，避免 JDK NIO 在系统临时目录中创建本地连接失败。 -->
+                    <argLine>-Dfile.encoding=UTF-8 -Djdk.net.unixdomain.tmpdir=target</argLine>
                     <systemPropertyVariables>
                         <spring.profiles.active>test</spring.profiles.active>
                     </systemPropertyVariables>
