@@ -66,7 +66,10 @@ public class MembershipService {
         MembershipPlanEnum plan = MembershipPlanEnum.fromCode(planCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PLAN_NOT_FOUND));
 
-        SysUser user = authService.requireUser(userId);
+        SysUser user = sysUserMapper.selectByIdForUpdate(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
         LocalDateTime beforeEndTime = user.getMemberEndTime();
 
         MembershipValidityStrategy.ValidityPeriod nextPeriod = validityCalculator.calculateNextPeriod(

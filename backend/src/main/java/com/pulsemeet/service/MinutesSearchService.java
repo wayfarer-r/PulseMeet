@@ -55,11 +55,13 @@ public class MinutesSearchService {
             Integer status
     ) {
         String keyword = rawKeyword != null ? rawKeyword.trim() : "";
+        String booleanKeyword = sanitizeBooleanModeKeyword(keyword);
+        String likeKeyword = escapeLikeKeyword(keyword);
         LocalDateTime startTime = startDate != null ? startDate.atStartOfDay() : null;
         LocalDateTime endTime = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
 
         List<MeetingMinutes> matchedList = meetingMinutesMapper.searchUserMinutes(
-                userId, keyword, startTime, endTime, status
+                userId, booleanKeyword, likeKeyword, startTime, endTime, status
         );
 
         if (matchedList.isEmpty()) {
@@ -130,9 +132,12 @@ public class MinutesSearchService {
         }
 
         String trimmedTitle = req.getTitle().trim();
+        String previousContent = minutes.getContent() != null ? minutes.getContent().trim() : "";
+        String nextContent = req.getContent() != null ? req.getContent().trim() : "";
+
         minutes.setTitle(trimmedTitle);
         minutes.setSummaryMd(req.getSummaryMd() != null ? req.getSummaryMd().trim() : "");
-        minutes.setContent(req.getContent() != null ? req.getContent().trim() : "");
+        minutes.setContent(nextContent);
 
         List<TranscriptSegment> effectiveSegments;
         if (req.getSegments() != null) {
@@ -142,6 +147,10 @@ public class MinutesSearchService {
             } catch (Exception ex) {
                 throw new BusinessException(ErrorCode.PARAM_ERROR, "分段 JSON 序列化失败: " + ex.getMessage());
             }
+        } else if (!nextContent.equals(previousContent)) {
+            // 在线编辑修改了正文且未提交新分段时，清空已过期的旧分段，保证详情页、本地归档与导出一致
+            effectiveSegments = List.of();
+            minutes.setSegmentsJson(null);
         } else {
             effectiveSegments = pipelineService.parseSegmentsJson(minutes.getSegmentsJson());
         }
@@ -218,5 +227,24 @@ public class MinutesSearchService {
             from += lowerKey.length();
         }
         return count;
+    }
+
+    private String sanitizeBooleanModeKeyword(String keyword) {
+        if (keyword == null || keyword.isEmpty()) {
+            return "";
+        }
+        String cleaned = keyword.replaceAll("[+\\-><()~*\"@\\\\]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return cleaned.length() >= 2 ? cleaned : "";
+    }
+
+    private String escapeLikeKeyword(String keyword) {
+        if (keyword == null || keyword.isEmpty()) {
+            return "";
+        }
+        return keyword.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 }

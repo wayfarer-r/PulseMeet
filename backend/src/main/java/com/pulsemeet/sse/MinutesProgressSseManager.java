@@ -83,6 +83,22 @@ public class MinutesProgressSseManager {
         return latestSnapshots.get(meetingId);
     }
 
+    public void clearMeeting(Long meetingId) {
+        if (meetingId == null) {
+            return;
+        }
+        latestSnapshots.remove(meetingId);
+        CopyOnWriteArrayList<SseEmitter> emitters = emittersByMeeting.remove(meetingId);
+        if (emitters != null) {
+            for (SseEmitter emitter : emitters) {
+                try {
+                    emitter.complete();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     private boolean sendSingle(Long meetingId, SseEmitter emitter, TranscribeProgressVO payload) {
         try {
             emitter.send(SseEmitter.event()

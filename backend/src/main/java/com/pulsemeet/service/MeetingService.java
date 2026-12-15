@@ -1,6 +1,7 @@
 package com.pulsemeet.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pulsemeet.common.BusinessException;
 import com.pulsemeet.common.ErrorCode;
 import com.pulsemeet.config.StorageConfig;
@@ -11,6 +12,7 @@ import com.pulsemeet.entity.MeetingRecord;
 import com.pulsemeet.event.MeetingMediaReadyEvent;
 import com.pulsemeet.mapper.MeetingMinutesMapper;
 import com.pulsemeet.mapper.MeetingRecordMapper;
+import com.pulsemeet.sse.MinutesProgressSseManager;
 import com.pulsemeet.vo.MeetingVO;
 import com.pulsemeet.vo.UserProfileVO;
 import lombok.RequiredArgsConstructor;
@@ -49,8 +51,8 @@ public class MeetingService {
     private final FFmpegService ffmpegService;
     private final StorageConfig storageConfig;
     private final ApplicationEventPublisher eventPublisher;
+    private final MinutesProgressSseManager sseManager;
 
-    @Transactional(rollbackFor = Exception.class)
     public MeetingVO startMeeting(Long userId, StartMeetingRequest request) {
         UserProfileVO profile = authService.getCurrentUserProfile(userId);
         int maxAllowed = profile.getMaxMeetingDurationSec();
@@ -81,6 +83,9 @@ public class MeetingService {
      */
     public MeetingVO uploadAndFinishMeeting(Long userId, Long meetingId, MultipartFile file, Integer actualDurationSec) {
         MeetingRecord record = requireOwnedMeeting(userId, meetingId);
+        if (!Integer.valueOf(STATUS_ONGOING).equals(record.getMeetingStatus())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "当前会议已结束或已取消，无法重复上传归档");
+        }
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "未接收到有效的会议录制文件");
         }
@@ -90,10 +95,18 @@ public class MeetingService {
                 ? actualDurationSec
                 : (int) Math.max(1L, Duration.between(record.getStartTime(), endTime).getSeconds());
 
+        int transitioned = meetingRecordMapper.update(null, new LambdaUpdateWrapper<MeetingRecord>()
+                .eq(MeetingRecord::getId, meetingId)
+                .eq(MeetingRecord::getMeetingStatus, STATUS_ONGOING)
+                .set(MeetingRecord::getMeetingStatus, STATUS_PROCESSING)
+                .set(MeetingRecord::getEndTime, endTime)
+                .set(MeetingRecord::getActualDurationSec, effectiveDuration));
+        if (transitioned == 0) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "当前会议已结束或已取消，无法重复上传归档");
+        }
         record.setMeetingStatus(STATUS_PROCESSING);
         record.setEndTime(endTime);
         record.setActualDurationSec(effectiveDuration);
-        meetingRecordMapper.updateById(record);
 
         String tempName = "upload_" + meetingId + "_" + UUID.randomUUID().toString().replace("-", "") + ".webm";
         Path tempFile = storageConfig.getTempDir().resolve(tempName);
@@ -215,7 +228,23 @@ public class MeetingService {
         if (minutes != null && minutes.getFilePath() != null && !minutes.getFilePath().isBlank()) {
             deleteQuietly(storageConfig.resolveSafePath(minutes.getFilePath()));
         }
+        deleteMatchingMinutesFiles(meetingId);
+        sseManager.clearMeeting(meetingId);
         log.info("已删除会议记录及相关本地归档文件: meetingId={}, userId={}", meetingId, userId);
+    }
+
+    private void deleteMatchingMinutesFiles(Long meetingId) {
+        Path minutesDir = storageConfig.getMinutesDir();
+        if (!Files.isDirectory(minutesDir)) {
+            return;
+        }
+        String prefix = "minutes_" + meetingId + "_";
+        try (var stream = Files.list(minutesDir)) {
+            stream.filter(p -> p.getFileName().toString().startsWith(prefix))
+                    .forEach(this::deleteQuietly);
+        } catch (IOException ex) {
+            log.debug("清理会议 {} 关联纪要目录文件失败: {}", meetingId, ex.getMessage());
+        }
     }
 
     public MeetingRecord requireOwnedMeeting(Long userId, Long meetingId) {

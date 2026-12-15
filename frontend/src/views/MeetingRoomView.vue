@@ -83,6 +83,9 @@ const uploadPercent = ref(0)
 const processingHint = ref('正在封装录制流...')
 let countdownTimer: number | null = null
 let finishingLock = false
+let recordingStartedAtMs = 0
+let recordingDeadlineMs = 0
+let warning30Triggered = false
 
 const isCountdownWarning = computed(() => phase.value === 'recording' && remainingSec.value > 0 && remainingSec.value <= 30)
 
@@ -145,6 +148,10 @@ async function handleStartMeeting() {
       ElMessage.warning(result.warnings[0])
     }
 
+    const nowMs = Date.now()
+    recordingStartedAtMs = nowMs
+    recordingDeadlineMs = nowMs + setupForm.durationSec * 1000
+    warning30Triggered = setupForm.durationSec <= 30
     remainingSec.value = setupForm.durationSec
     elapsedSec.value = 0
     phase.value = 'recording'
@@ -169,20 +176,27 @@ async function handleStartMeeting() {
   }
 }
 
+function syncCountdownClock() {
+  if (phase.value !== 'recording' || recordingDeadlineMs <= 0) return
+  const nowMs = Date.now()
+  const elapsed = Math.max(0, Math.floor((nowMs - recordingStartedAtMs) / 1000))
+  const remaining = Math.max(0, Math.ceil((recordingDeadlineMs - nowMs) / 1000))
+  elapsedSec.value = elapsed
+  remainingSec.value = remaining
+  if (!warning30Triggered && remaining > 0 && remaining <= 30) {
+    warning30Triggered = true
+    ElMessage.warning('会议倒计时剩余 30 秒，归零后将自动结束并保存视频')
+  }
+  if (remaining <= 0) {
+    stopCountdownLoop()
+    ElMessage.info('会议倒计时归零，正在自动结束并保存录制...')
+    void finishAndSaveMeeting()
+  }
+}
+
 function startCountdownLoop() {
   stopCountdownLoop()
-  countdownTimer = window.setInterval(() => {
-    elapsedSec.value += 1
-    remainingSec.value = Math.max(0, remainingSec.value - 1)
-    if (remainingSec.value === 30) {
-      ElMessage.warning('会议倒计时剩余 30 秒，归零后将自动结束并保存视频')
-    }
-    if (remainingSec.value <= 0) {
-      stopCountdownLoop()
-      ElMessage.info('会议倒计时归零，正在自动结束并保存录制...')
-      void finishAndSaveMeeting()
-    }
-  }, 1000)
+  countdownTimer = window.setInterval(syncCountdownClock, 1000)
 }
 
 function stopCountdownLoop() {
@@ -245,7 +259,12 @@ async function finishAndSaveMeeting() {
   stopCountdownLoop()
 
   const meetingId = activeMeeting.value.id
-  const recordedSeconds = Math.max(1, elapsedSec.value)
+  const actualElapsed =
+    recordingStartedAtMs > 0
+      ? Math.max(1, Math.round((Date.now() - recordingStartedAtMs) / 1000))
+      : Math.max(1, elapsedSec.value)
+  elapsedSec.value = actualElapsed
+  const recordedSeconds = actualElapsed
   phase.value = 'processing'
   uploadPercent.value = 0
   processingHint.value = '正在封装本地录制流...'
@@ -311,13 +330,25 @@ onBeforeRouteLeave(async () => {
   return true
 })
 
+function handleVisibilityChange() {
+  if (typeof document !== 'undefined' && !document.hidden) {
+    syncCountdownClock()
+  }
+}
+
 onMounted(() => {
   setupForm.durationSec = Math.min(180, maxDurationSec.value)
   window.addEventListener('beforeunload', handleBeforeUnload)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
   stopCountdownLoop()
   mediaController.value?.dispose()
   authStore.setRecordingState(false)

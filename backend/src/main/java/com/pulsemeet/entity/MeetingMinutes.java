@@ -1,6 +1,7 @@
 package com.pulsemeet.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -30,6 +31,7 @@ public class MeetingMinutes {
     /**
      * 带时间戳分段 JSON 数组字符串
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String segmentsJson;
 
     private String summaryMd;
@@ -41,6 +43,7 @@ public class MeetingMinutes {
      */
     private Integer transcribeStatus;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String errorMsg;
 
     @TableField(fill = FieldFill.INSERT)

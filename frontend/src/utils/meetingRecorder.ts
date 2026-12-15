@@ -149,7 +149,7 @@ export class MeetingMediaController {
     this.recordedChunks = []
     const mimeType = this.pickSupportedMimeType()
     this.recorder = mimeType
-      ? new MediaRecorder(this.composedStream, { mimeType, videoBitsPerSecond: 2_500_000 })
+      ? new MediaRecorder(this.composedStream, { mimeType, videoBitsPerSecond: 900_000 })
       : new MediaRecorder(this.composedStream)
 
     this.recorder.ondataavailable = (evt) => {

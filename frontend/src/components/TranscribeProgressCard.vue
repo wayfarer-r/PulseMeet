@@ -14,10 +14,15 @@ import {
   type TranscribeProgressEvent
 } from '@/api/minutes'
 
-const props = defineProps<{
-  meetingId: number
-  autoConnect?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    meetingId: number
+    autoConnect?: boolean
+  }>(),
+  {
+    autoConnect: true
+  }
+)
 
 const emit = defineEmits<{
   (e: 'completed', event: TranscribeProgressEvent): void

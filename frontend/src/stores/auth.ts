@@ -106,6 +106,26 @@ export const useAuthStore = defineStore('auth', () => {
     isRecordingMeeting.value = false
   }
 
+  function handleStorageSync(event: StorageEvent) {
+    if (event.key !== null && event.key !== TOKEN_STORAGE_KEY) {
+      return
+    }
+    const nextToken = event.key === null ? '' : (event.newValue ?? localStorage.getItem(TOKEN_STORAGE_KEY) ?? '')
+    if (nextToken === token.value) {
+      return
+    }
+    token.value = nextToken
+    user.value = null
+    profileLoaded.value = false
+    if (!nextToken) {
+      isRecordingMeeting.value = false
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorageSync)
+  }
+
   return {
     token,
     user,

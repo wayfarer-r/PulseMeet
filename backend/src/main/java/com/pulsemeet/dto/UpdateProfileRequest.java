@@ -22,4 +22,12 @@ public class UpdateProfileRequest {
             message = "联系方式须为有效的 11 位手机号或邮箱地址"
     )
     private String contact;
+
+    public void setMemberName(String memberName) {
+        this.memberName = memberName != null ? memberName.trim() : null;
+    }
+
+    public void setContact(String contact) {
+        this.contact = contact != null ? contact.trim() : null;
+    }
 }

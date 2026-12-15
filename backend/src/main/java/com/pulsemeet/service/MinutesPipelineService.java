@@ -236,7 +236,16 @@ public class MinutesPipelineService {
             String fullText = transcription.getFullText() != null ? transcription.getFullText() : "";
             String summaryMd = summaryGenerator.generateSummaryMarkdown(record.getTitle(), fullText, segments);
 
-            minutes.setTitle(record.getTitle());
+            // 若异步转录期间会议已被删除，立即中止落盘并清理 SSE 状态，防止写入孤儿 .md 文件
+            MeetingRecord latestRecord = meetingRecordMapper.selectById(meetingId);
+            MeetingMinutes latestMinutes = meetingMinutesMapper.selectById(minutes.getId());
+            if (latestRecord == null || latestMinutes == null) {
+                log.info("会议 {} 在异步转录期间已被删除，中止纪要落盘", meetingId);
+                sseManager.clearMeeting(meetingId);
+                return;
+            }
+
+            minutes.setTitle(latestRecord.getTitle());
             minutes.setContent(fullText);
             minutes.setSegmentsJson(objectMapper.writeValueAsString(segments));
             minutes.setSummaryMd(summaryMd);
@@ -244,9 +253,18 @@ public class MinutesPipelineService {
             minutes.setErrorMsg(null);
 
             // 双重持久化：1) 写本地 .md 归档文件；2) 更新 MySQL meeting_minutes 表
-            String relativeFilePath = persistLocalMinutesFile(record, minutes, segments);
+            String relativeFilePath = persistLocalMinutesFile(latestRecord, minutes, segments);
             minutes.setFilePath(relativeFilePath);
-            meetingMinutesMapper.updateById(minutes);
+            int updatedRows = meetingMinutesMapper.updateById(minutes);
+            if (updatedRows == 0 || meetingRecordMapper.selectById(meetingId) == null) {
+                try {
+                    Files.deleteIfExists(storageConfig.resolveSafePath(relativeFilePath));
+                } catch (IOException ignored) {
+                }
+                sseManager.clearMeeting(meetingId);
+                log.info("会议 {} 在落盘并发窗口中被删除，已回滚清理本地纪要文件", meetingId);
+                return;
+            }
 
             log.info("会议纪要双重持久化完成: meetingId={}, engine={}, segments={}, file={}",
                     meetingId, transcription.getEngineUsed(), segments.size(), relativeFilePath);
@@ -254,6 +272,11 @@ public class MinutesPipelineService {
             sseManager.publish(meetingId, "COMPLETED", "已完成", 100, STATUS_COMPLETED,
                     "会议纪要已生成并同步落盘至数据库与本地归档文件");
         } catch (Exception ex) {
+            if (meetingRecordMapper.selectById(meetingId) == null) {
+                sseManager.clearMeeting(meetingId);
+                log.info("会议 {} 已被删除，忽略已中止的转录异常", meetingId);
+                return;
+            }
             String errMsg = ex.getMessage() != null ? ex.getMessage() : "Whisper 转录过程发生未知异常";
             if (errMsg.length() > 950) {
                 errMsg = errMsg.substring(0, 950);

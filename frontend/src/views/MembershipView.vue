@@ -44,13 +44,33 @@ const profileForm = reactive({
 const profileRules: FormRules = {
   memberName: [
     { required: true, message: '请输入会员名称', trigger: 'blur' },
-    { min: 2, max: 32, message: '会员名称长度须在 2-32 位之间', trigger: 'blur' }
+    {
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback(new Error('请输入会员名称'))
+        } else if (trimmed.length < 2 || trimmed.length > 32) {
+          callback(new Error('会员名称长度须在 2-32 位之间'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
   ],
   contact: [
     { required: true, message: '请输入联系方式', trigger: 'blur' },
     {
-      pattern: /^(1[3-9]\d{9}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$/,
-      message: '联系方式须为有效的 11 位手机号或邮箱',
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback(new Error('请输入联系方式'))
+        } else if (!/^(1[3-9]\d{9}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$/.test(trimmed)) {
+          callback(new Error('联系方式须为有效的 11 位手机号或邮箱'))
+        } else {
+          callback()
+        }
+      },
       trigger: 'blur'
     }
   ]
