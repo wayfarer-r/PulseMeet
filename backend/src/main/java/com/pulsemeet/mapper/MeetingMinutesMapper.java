@@ -18,37 +18,42 @@ public interface MeetingMinutesMapper extends BaseMapper<MeetingMinutes> {
      */
     @Select("""
             <script>
-            SELECT *
-            FROM meeting_minutes
-            WHERE user_id = #{userId}
-            <if test="keyword != null and keyword != ''">
+            SELECT mm.*
+            FROM meeting_minutes mm
+            LEFT JOIN meeting_record mr ON mm.meeting_id = mr.id
+            WHERE mm.user_id = #{userId}
+            <if test="likeKeyword != null and likeKeyword != ''">
               AND (
-                MATCH(title, content) AGAINST(#{keyword} IN BOOLEAN MODE)
-                OR title LIKE CONCAT('%', #{keyword}, '%')
-                OR content LIKE CONCAT('%', #{keyword}, '%')
-                OR summary_md LIKE CONCAT('%', #{keyword}, '%')
+                <if test="booleanKeyword != null and booleanKeyword != ''">
+                  MATCH(mm.title, mm.content) AGAINST(#{booleanKeyword} IN BOOLEAN MODE)
+                  OR
+                </if>
+                mm.title LIKE CONCAT('%', #{likeKeyword}, '%') ESCAPE '!'
+                OR mm.content LIKE CONCAT('%', #{likeKeyword}, '%') ESCAPE '!'
+                OR mm.summary_md LIKE CONCAT('%', #{likeKeyword}, '%') ESCAPE '!'
               )
             </if>
             <if test="startTime != null">
-              AND create_time &gt;= #{startTime}
+              AND COALESCE(mr.start_time, mm.create_time) &gt;= #{startTime}
             </if>
             <if test="endTime != null">
-              AND create_time &lt;= #{endTime}
+              AND COALESCE(mr.start_time, mm.create_time) &lt;= #{endTime}
             </if>
             <if test="status != null">
-              AND transcribe_status = #{status}
+              AND mm.transcribe_status = #{status}
             </if>
             ORDER BY
-            <if test="keyword != null and keyword != ''">
-              MATCH(title, content) AGAINST(#{keyword} IN BOOLEAN MODE) DESC,
+            <if test="booleanKeyword != null and booleanKeyword != ''">
+              MATCH(mm.title, mm.content) AGAINST(#{booleanKeyword} IN BOOLEAN MODE) DESC,
             </if>
-              create_time DESC, id DESC
+              COALESCE(mr.start_time, mm.create_time) DESC, mm.id DESC
             LIMIT 100
             </script>
             """)
     List<MeetingMinutes> searchUserMinutes(
             @Param("userId") Long userId,
-            @Param("keyword") String keyword,
+            @Param("booleanKeyword") String booleanKeyword,
+            @Param("likeKeyword") String likeKeyword,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
             @Param("status") Integer status

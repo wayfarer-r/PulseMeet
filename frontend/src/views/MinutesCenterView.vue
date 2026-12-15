@@ -67,6 +67,18 @@ const selectedVideoUrl = computed(() => {
   return buildVideoStreamUrl(selectedDetail.value.meetingId)
 })
 
+const displaySegments = computed(() => {
+  const detail = selectedDetail.value
+  if (!detail?.segments?.length) return []
+  const contentNorm = (detail.content || '').replace(/\s+/g, '')
+  if (!contentNorm) return detail.segments
+  const segmentsNorm = detail.segments
+    .map((s) => s.text || '')
+    .join('')
+    .replace(/\s+/g, '')
+  return segmentsNorm === contentNorm ? detail.segments : []
+})
+
 function formatSec(sec?: number | null): string {
   const safe = Math.max(0, Math.floor(sec ?? 0))
   const h = Math.floor(safe / 3600)
@@ -160,7 +172,7 @@ function handleVideoTimeUpdate() {
   if (!Number.isNaN(el.duration) && el.duration > 0) {
     videoDuration.value = el.duration
   }
-  const segs = selectedDetail.value?.segments || []
+  const segs = displaySegments.value
   const active = segs.find((s) => el.currentTime >= s.startSec && el.currentTime <= Math.max(s.endSec, s.startSec + 1.5))
   if (active) {
     activeSegmentId.value = active.id
@@ -588,17 +600,17 @@ onMounted(() => {
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-slate-900">完整转录纪要（点击时间戳联动视频定位）</h3>
-                <span v-if="selectedDetail.segments?.length" class="text-xs text-slate-500 tabular-nums">
-                  共 {{ selectedDetail.segments.length }} 个时间戳分段
+                <span v-if="displaySegments.length" class="text-xs text-slate-500 tabular-nums">
+                  共 {{ displaySegments.length }} 个时间戳分段
                 </span>
               </div>
 
               <div
-                v-if="selectedDetail.segments && selectedDetail.segments.length > 0"
+                v-if="displaySegments.length > 0"
                 class="space-y-2 max-h-96 overflow-y-auto pr-1"
               >
                 <button
-                  v-for="seg in selectedDetail.segments"
+                  v-for="seg in displaySegments"
                   :key="seg.id"
                   type="button"
                   class="w-full text-left pm-glass-tile px-4 py-3 flex items-start gap-3 text-sm cursor-pointer transition-all"

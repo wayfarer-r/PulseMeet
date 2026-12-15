@@ -52,22 +52,70 @@ const contactPattern = /^(1[3-9]\d{9}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]
 const usernamePattern = /^[a-zA-Z0-9_]{3,32}$/
 
 const loginRules: FormRules = {
-  username: [{ required: true, message: '请输入登录账号', trigger: 'blur' }],
+  username: [
+    { required: true, message: '请输入登录账号', trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        if (typeof value !== 'string' || !value.trim()) {
+          callback(new Error('请输入登录账号'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
   password: [{ required: true, message: '请输入登录密码', trigger: 'blur' }]
 }
 
 const registerRules: FormRules = {
   username: [
     { required: true, message: '请输入登录账号', trigger: 'blur' },
-    { pattern: usernamePattern, message: '账号须为 3-32 位字母、数字或下划线', trigger: 'blur' }
+    {
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback(new Error('请输入登录账号'))
+        } else if (!usernamePattern.test(trimmed)) {
+          callback(new Error('账号须为 3-32 位字母、数字或下划线'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
   ],
   memberName: [
     { required: true, message: '请输入会员名称', trigger: 'blur' },
-    { min: 2, max: 32, message: '会员名称长度须在 2-32 位之间', trigger: 'blur' }
+    {
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback(new Error('请输入会员名称'))
+        } else if (trimmed.length < 2 || trimmed.length > 32) {
+          callback(new Error('会员名称长度须在 2-32 位之间'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
   ],
   contact: [
     { required: true, message: '请输入手机号或邮箱', trigger: 'blur' },
-    { pattern: contactPattern, message: '请输入有效的 11 位手机号或邮箱地址', trigger: 'blur' }
+    {
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback(new Error('请输入手机号或邮箱'))
+        } else if (!contactPattern.test(trimmed)) {
+          callback(new Error('请输入有效的 11 位手机号或邮箱地址'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
   ],
   password: [
     { required: true, message: '请设置登录密码', trigger: 'blur' },

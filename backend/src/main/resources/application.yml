@@ -1,6 +1,8 @@
 server:
   port: 8080
   shutdown: graceful
+  tomcat:
+    max-swallow-size: 1GB
   servlet:
     encoding:
       charset: UTF-8
