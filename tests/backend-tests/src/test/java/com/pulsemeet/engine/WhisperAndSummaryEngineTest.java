@@ -97,6 +97,46 @@ class WhisperAndSummaryEngineTest {
     }
 
     @Test
+    @DisplayName("ApiWhisperStrategy 精确解析 OpenCode 多模态 chat/completions 音频转写响应")
+    void parsesMultimodalChatAudioResponseWithCodeFenceAndFallback() {
+        String fencedChatJson = """
+                {
+                  "choices": [
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": "```json\\n{\\"language\\":\\"zh\\",\\"text\\":\\"大家好，确认明天上线。\\",\\"segments\\":[{\\"start\\":0.12,\\"end\\":1.5,\\"text\\":\\"大家好，\\"},{\\"start\\":1.6,\\"end\\":3.8,\\"text\\":\\"确认明天上线。\\"}]}\\n```"
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        TranscriptionResult result = apiWhisperStrategy.parseChatCompletionAudioResponse(fencedChatJson, "qwen3.8-omni-flash");
+        assertThat(result.getFullText()).isEqualTo("大家好，确认明天上线。");
+        assertThat(result.getEngineUsed()).isEqualTo("whisper-api:qwen3.8-omni-flash");
+        assertThat(result.getSegments()).hasSize(2);
+        assertThat(result.getSegments().get(1).getStartSec()).isEqualTo(1.6);
+        assertThat(result.getSegments().get(1).getText()).isEqualTo("确认明天上线。");
+
+        String plainChatJson = """
+                {
+                  "choices": [
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": "第一句讨论进度。第二句确认下周交付！"
+                      }
+                    }
+                  ]
+                }
+                """;
+        TranscriptionResult plainResult = apiWhisperStrategy.parseChatCompletionAudioResponse(plainChatJson, "gemini-3.8-flash");
+        assertThat(plainResult.getSegments()).hasSize(2);
+        assertThat(plainResult.getSegments().get(0).getText()).contains("第一句讨论进度");
+    }
+
+    @Test
     @DisplayName("WhisperStrategyRouter 正确解析默认策略路由")
     void routerResolvesConfiguredMode() {
         assertThat(whisperRouter.resolveActiveStrategy().getMode()).isIn("api", "local");

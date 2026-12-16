@@ -676,6 +676,17 @@ async function handleRegister() {
   outline-offset: 2px;
 }
 
+.auth-page :deep(.el-input__inner),
+.auth-page :deep(.el-input__inner:focus),
+.auth-page :deep(.el-input__inner:focus-visible),
+.auth-page :deep(.el-checkbox__original:focus),
+.auth-page :deep(.el-checkbox__original:focus-visible),
+.auth-field__input:focus,
+.auth-field__input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /* 系统 Logo 渐变底块 */
 .pm-logo-tile {
   display: inline-flex;

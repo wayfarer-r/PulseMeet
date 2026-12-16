@@ -84,12 +84,14 @@ meeting:
     path: ${FFMPEG_PATH:ffmpeg}
     timeout-seconds: 600
   whisper:
-    # 可选值：api（云端兼容 OpenAI 接口）| local（本地 whisper.cpp / faster-whisper）
+    # 可选值：api（云端 OpenCode / OpenAI 兼容接口）| local（本地 whisper.cpp / faster-whisper）
     mode: ${WHISPER_MODE:api}
     api:
-      base-url: ${WHISPER_API_BASE_URL:https://api.openai.com/v1}
-      api-key: ${WHISPER_API_KEY:}
-      model: ${WHISPER_API_MODEL:whisper-1}
+      protocol: ${WHISPER_API_PROTOCOL:auto}
+      base-url: ${WHISPER_API_BASE_URL:https://opencode.ai/zen/v1}
+      api-key: ${WHISPER_API_KEY:${OPENCODE_API_KEY:}}
+      model: ${WHISPER_API_MODEL:qwen3.8-omni-flash}
+      fallback-model: ${WHISPER_API_FALLBACK_MODEL:gemini-3.8-flash}
       language: zh
       timeout-seconds: 180
     local:
@@ -99,11 +101,11 @@ meeting:
       language: zh
       timeout-seconds: 900
   llm:
-    enabled: ${LLM_ENABLED:false}
-    base-url: ${LLM_BASE_URL:https://api.deepseek.com/v1}
-    api-key: ${LLM_API_KEY:}
-    model: ${LLM_MODEL:deepseek-chat}
-    timeout-seconds: 90
+    enabled: ${LLM_ENABLED:true}
+    base-url: ${LLM_BASE_URL:https://opencode.ai/zen/v1}
+    api-key: ${LLM_API_KEY:${OPENCODE_API_KEY:}}
+    model: ${LLM_MODEL:deepseek-v4.1-flash}
+    timeout-seconds: 120
   limits:
     # 普通用户单次会议倒计时上限（秒）：默认 3 分钟
     normal-max-duration-sec: 180

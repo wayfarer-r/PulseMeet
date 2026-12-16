@@ -1,0 +1,22 @@
+# 本地运行配置模板：复制为 application-local.yml 后按需修改（该文件已被 .gitignore 忽略）
+# API 密钥不要写入任何配置文件，请通过环境变量 OPENCODE_API_KEY 提供
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+
+meeting:
+  whisper:
+    mode: api
+    api:
+      protocol: chat-audio
+      base-url: https://opencode.ai/zen/v1
+      model: qwen3.8-omni-flash
+      fallback-model: gemini-3.8-flash
+      language: zh
+      timeout-seconds: 180
+  llm:
+    enabled: true
+    base-url: https://opencode.ai/zen/v1
+    model: deepseek-v4.1-flash
+    timeout-seconds: 120

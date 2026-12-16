@@ -115,7 +115,7 @@ describe('会员卡片、模拟支付与资料编辑', () => {
     const dialog = page.get('[role="dialog"]')
     expect(dialog.text()).toContain(afterEndTime.slice(0, 16))
     expect(rechargeMembershipApi).not.toHaveBeenCalled()
-    await click('确认模拟支付')
+    await click('确认支付开通')
     const processing = dialog.findAll('button').find(el => el.text() === '正在处理...')
     expect(processing?.element.disabled).toBe(true)
     expect(store.isMember).toBe(false)

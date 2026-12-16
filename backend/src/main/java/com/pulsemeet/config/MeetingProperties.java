@@ -40,9 +40,17 @@ public class MeetingProperties {
 
         @Data
         public static class Api {
-            private String baseUrl = "https://api.openai.com/v1";
+            /**
+             * 云端音频转写协议：
+             * - auto：根据网关地址与模型自动选择（OpenCode / 多模态模型走 chat-audio，标准 Whisper 走 transcriptions）
+             * - transcriptions：标准 OpenAI /v1/audio/transcriptions Multipart 协议
+             * - chat-audio：OpenCode / OpenAI 兼容 /v1/chat/completions 多模态 input_audio 协议
+             */
+            private String protocol = "auto";
+            private String baseUrl = "https://opencode.ai/zen/v1";
             private String apiKey = "";
-            private String model = "whisper-1";
+            private String model = "qwen3.8-omni-flash";
+            private String fallbackModel = "gemini-3.8-flash";
             private String language = "zh";
             private int timeoutSeconds = 180;
         }
@@ -58,11 +66,11 @@ public class MeetingProperties {
 
     @Data
     public static class Llm {
-        private boolean enabled = false;
-        private String baseUrl = "https://api.deepseek.com/v1";
+        private boolean enabled = true;
+        private String baseUrl = "https://opencode.ai/zen/v1";
         private String apiKey = "";
-        private String model = "deepseek-chat";
-        private int timeoutSeconds = 90;
+        private String model = "deepseek-v4.1-flash";
+        private int timeoutSeconds = 120;
     }
 
     @Data

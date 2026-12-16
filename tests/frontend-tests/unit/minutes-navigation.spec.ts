@@ -138,7 +138,7 @@ describe('工作台、录制库与纪要中心的页面联动', () => {
     const { page, router } = await openPage(path)
     const card = page.findAll('article').find(item => item.text().includes('预算审批终审'))
     await card!.trigger('click')
-    if (path === '/recordings') await button(page, '在 AI 纪要中心').trigger('click')
+    if (path === '/recordings') await button(page, '查看关联 AI 纪要').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/minutes?meetingId=42')
@@ -184,7 +184,7 @@ describe('工作台、录制库与纪要中心的页面联动', () => {
     expect(page.get('video').element.playbackRate).toBe(1)
     expect(page.get('video').attributes('src')).toBe('/api/meetings/42/video')
     expect(page.get('a[download="meeting_42.mp4"]').attributes('href')).toBe('/api/meetings/42/video')
-    expect(page.get('a[href="/api/meetings/42/audio"]').text()).toContain('下载 16kHz WAV')
+    expect(page.get('a[href="/api/meetings/42/audio"]').text()).toContain('下载音频 (WAV)')
   })
 
   it('IT-13 / M3-TC-10 取消删除不发请求，确认后移除被选会议并切换播放器', async () => {
@@ -211,7 +211,7 @@ describe('纪要筛选、编辑和导出', () => {
     const { page } = await openPage()
     const field = page.get('input')
     await field.setValue('  预算审批  ')
-    await button(page, '全文检索').trigger('click')
+    await button(page, '搜索').trigger('click')
     await flushPromises()
     expect(search).toHaveBeenLastCalledWith({ ...noFilters, keyword: '预算审批' })
     expect(page.get('h2 mark').text()).toBe('预算审批')
@@ -220,7 +220,7 @@ describe('纪要筛选、编辑和导出', () => {
     expect(search).toHaveBeenLastCalledWith(noFilters)
     expect(page.find('mark').exists()).toBe(false)
 
-    await button(page, 'Whisper 已解析').trigger('click')
+    await button(page, '已生成纪要').trigger('click')
     await flushPromises()
     search.mockResolvedValueOnce({ ...empty, keyword: '火星基地999' })
     await field.setValue('火星基地999')
@@ -239,10 +239,10 @@ describe('纪要筛选、编辑和导出', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 15, 10))
     const { page } = await openPage()
-    await button(page, '最近 7 天记录').trigger('click')
+    await button(page, '近 7 天').trigger('click')
     await flushPromises()
     expect(search).toHaveBeenLastCalledWith({ ...noFilters, startDate: '2026-12-09', endDate: '2026-12-15' })
-    await button(page, 'Whisper 已解析').trigger('click')
+    await button(page, '已生成纪要').trigger('click')
     await flushPromises()
     expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2 }))
 
@@ -288,7 +288,7 @@ describe('纪要筛选、编辑和导出', () => {
     getDetail.mockResolvedValueOnce(saved)
     await button(page, '编辑纪要').trigger('click')
     await page.get('textarea[placeholder*="逐字稿"]').setValue(content)
-    await button(page, '保存并同步归档').trigger('click')
+    await button(page, '保存更改').trigger('click')
     await flushPromises()
     expect(updateMinutesApi).toHaveBeenCalledWith(41, expect.objectContaining({ content }))
     expect(page.find('textarea').exists()).toBe(false)
@@ -302,7 +302,7 @@ describe('纪要筛选、编辑和导出', () => {
     await button(page, '编辑纪要').trigger('click')
     const title = page.get('input[maxlength="120"]')
     await title.setValue('会')
-    await button(page, '保存并同步归档').trigger('click')
+    await button(page, '保存更改').trigger('click')
     expect(ElMessage.warning).toHaveBeenCalledWith('纪要标题至少需要 2 个字')
     expect(updateMinutesApi).not.toHaveBeenCalled()
 
@@ -317,7 +317,7 @@ describe('纪要筛选、编辑和导出', () => {
       ...results, items: [results.items[0], { ...results.items[1], title: edits.title, snippet: edits.content }]
     })
     getDetail.mockResolvedValueOnce(saved)
-    await button(page, '保存并同步归档').trigger('click')
+    await button(page, '保存更改').trigger('click')
     await flushPromises()
     expect(updateMinutesApi).toHaveBeenCalledWith(42, edits)
     expect(search).toHaveBeenCalledTimes(2)

@@ -3,23 +3,23 @@
 @tailwind utilities;
 
 :root {
-  /* PulseMeet AI Light Neo-Glass Design Tokens */
-  --pm-bg-sky: #dff3ff;
-  --pm-bg-mint: #e3faf2;
-  --pm-bg-sand: #fdf3e5;
-  --pm-bg-base: #f4f9fc;
+  /* PulseMeet AI Commercial SaaS Light Design Tokens */
+  --pm-bg-sky: #e6f2fe;
+  --pm-bg-mint: #e8f8f3;
+  --pm-bg-sand: #f8f5ef;
+  --pm-bg-base: #f3f7fb;
 
-  --pm-glass-surface: rgba(255, 255, 255, 0.62);
-  --pm-glass-surface-mid: rgba(255, 255, 255, 0.46);
-  --pm-glass-surface-end: rgba(255, 255, 255, 0.54);
-  --pm-glass-tile: rgba(255, 255, 255, 0.5);
-  --pm-glass-strong: rgba(255, 255, 255, 0.76);
-  --pm-glass-sidebar: rgba(255, 255, 255, 0.54);
-  --pm-glass-border: rgba(255, 255, 255, 0.74);
-  --pm-glass-border-subtle: rgba(148, 163, 184, 0.2);
-  --pm-glass-border-active: rgba(14, 165, 233, 0.45);
+  --pm-glass-surface: rgba(255, 255, 255, 0.92);
+  --pm-glass-surface-mid: rgba(255, 255, 255, 0.86);
+  --pm-glass-surface-end: rgba(255, 255, 255, 0.9);
+  --pm-glass-tile: rgba(248, 250, 252, 0.9);
+  --pm-glass-strong: rgba(255, 255, 255, 0.96);
+  --pm-glass-sidebar: rgba(255, 255, 255, 0.92);
+  --pm-glass-border: rgba(226, 232, 240, 0.9);
+  --pm-glass-border-subtle: rgba(148, 163, 184, 0.22);
+  --pm-glass-border-active: rgba(2, 132, 199, 0.45);
 
-  --pm-brand-start: #0ea5e9;
+  --pm-brand-start: #0284c7;
   --pm-brand-end: #0d9488;
   --pm-brand-solid: #0284c7;
 
@@ -57,141 +57,188 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* 可见的键盘焦点环，满足可访问性规范 */
-  :focus-visible {
+  /* 键盘焦点环仅作用于按钮/链接等独立交互元素，排除由外层容器承载焦点的原生输入控件，彻底消除点击输入框时的直角突出内框 */
+  :focus-visible:not(input):not(textarea):not(select) {
     outline: 2px solid var(--pm-brand-solid);
     outline-offset: 2px;
   }
+
+  input:focus,
+  input:focus-visible,
+  textarea:focus,
+  textarea:focus-visible,
+  select:focus,
+  select:focus-visible {
+    outline: none;
+  }
 }
 
-/* 浅色清透晕染画布背景（大范围柔边过渡，色块如水彩自然晕开） */
+/* 全局消除 Element Plus 内部原生输入控件的双层焦点框 */
+.el-input__inner,
+.el-input__inner:focus,
+.el-input__inner:focus-visible,
+.el-range-input,
+.el-range-input:focus,
+.el-range-input:focus-visible,
+.el-select__input,
+.el-select__input:focus,
+.el-select__input:focus-visible,
+.el-checkbox__original:focus,
+.el-checkbox__original:focus-visible,
+.el-radio__original:focus,
+.el-radio__original:focus-visible,
+.el-switch__input:focus,
+.el-switch__input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.el-textarea__inner:focus,
+.el-textarea__inner:focus-visible {
+  outline: none !important;
+}
+
+/* 统一弹窗圆角与留白质感 */
+.el-dialog {
+  border-radius: 20px !important;
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow:
+    0 24px 56px -16px rgba(15, 23, 42, 0.22),
+    0 4px 14px -4px rgba(15, 23, 42, 0.08) !important;
+}
+
+.el-dialog__header {
+  padding: 20px 24px 12px !important;
+  margin-right: 0 !important;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.el-dialog__title {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+.el-dialog__body {
+  padding: 20px 24px !important;
+  color: #334155 !important;
+}
+
+.el-dialog__footer {
+  padding: 14px 24px 20px !important;
+  border-top: 1px solid #f1f5f9;
+  background-color: #fafcfe;
+}
+
+/* 商业级浅色工作区背景（清爽微渐变，克制不花哨） */
 .pm-ambient-canvas {
-  background-color: #eef6fb;
+  background-color: #f3f7fb;
   background-image:
-    radial-gradient(ellipse 58% 54% at 10% 14%, rgba(125, 211, 252, 0.34) 0%, rgba(186, 230, 253, 0.14) 48%, transparent 74%),
-    radial-gradient(ellipse 56% 50% at 50% 8%, rgba(167, 243, 208, 0.32) 0%, rgba(209, 250, 229, 0.12) 50%, transparent 75%),
-    radial-gradient(ellipse 54% 52% at 92% 18%, rgba(254, 215, 170, 0.36) 0%, rgba(255, 237, 213, 0.14) 48%, transparent 74%),
-    radial-gradient(ellipse 52% 52% at 20% 86%, rgba(186, 230, 253, 0.3) 0%, transparent 72%),
-    radial-gradient(ellipse 58% 54% at 84% 86%, rgba(153, 246, 228, 0.28) 0%, transparent 72%);
+    radial-gradient(ellipse 55% 48% at 8% 10%, rgba(186, 230, 253, 0.38) 0%, transparent 72%),
+    radial-gradient(ellipse 50% 44% at 88% 8%, rgba(204, 251, 241, 0.34) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 50% at 80% 92%, rgba(224, 242, 254, 0.32) 0%, transparent 72%);
   background-attachment: fixed;
 }
 
-/* 磨砂雾面玻璃主卡片：高模糊 + 轻提亮低饱和，透出背景色时呈柔和淡化晕染 */
+/* 商业级悬浮白卡容器 */
 .pm-glass-card {
   position: relative;
   overflow: hidden;
   background: linear-gradient(
-    145deg,
+    180deg,
     var(--pm-glass-surface) 0%,
-    var(--pm-glass-surface-mid) 56%,
     var(--pm-glass-surface-end) 100%
   );
-  backdrop-filter: blur(32px) saturate(122%) brightness(1.06);
-  -webkit-backdrop-filter: blur(32px) saturate(122%) brightness(1.06);
+  backdrop-filter: blur(20px) saturate(120%);
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
   border: 1px solid var(--pm-glass-border);
-  border-radius: 20px;
+  border-radius: 18px;
   box-shadow:
-    0 10px 30px -14px rgba(15, 23, 42, 0.08),
-    0 2px 6px -2px rgba(14, 165, 233, 0.05),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.12);
+    0 8px 24px -12px rgba(15, 23, 42, 0.07),
+    0 1px 3px rgba(15, 23, 42, 0.03),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease,
-    background 240ms ease;
-}
-
-.pm-glass-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    420px circle at 18% 0%,
-    rgba(255, 255, 255, 0.45) 0%,
-    rgba(224, 242, 254, 0.14) 42%,
-    transparent 70%
-  );
-  opacity: 0;
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease;
 }
 
 .pm-glass-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(255, 255, 255, 0.92);
+  transform: translateY(-2px);
+  border-color: rgba(125, 211, 252, 0.75);
   box-shadow:
-    0 18px 38px -14px rgba(14, 165, 233, 0.14),
-    0 6px 16px -6px rgba(15, 23, 42, 0.06),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.98);
+    0 16px 32px -14px rgba(2, 132, 199, 0.12),
+    0 4px 12px -4px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 #ffffff;
 }
 
-.pm-glass-card:hover::before {
-  opacity: 1;
-}
-
-/* 嵌套内层小方格：更轻盈的雾面晕染与克制悬浮上浮 */
+/* 内层信息小卡片 */
 .pm-glass-tile {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.54) 0%,
-    rgba(255, 255, 255, 0.36) 100%
-  );
-  backdrop-filter: blur(22px) saturate(118%) brightness(1.05);
-  -webkit-backdrop-filter: blur(22px) saturate(118%) brightness(1.05);
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 16px;
-  box-shadow:
-    0 6px 18px -10px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  background: var(--pm-glass-tile);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 240ms ease,
-    border-color 240ms ease,
-    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms ease;
 }
 
 .pm-glass-tile:hover {
-  transform: translateY(-2px);
-  background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 255, 255, 0.5) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.94);
+  transform: translateY(-1px);
+  background: #ffffff;
+  border-color: rgba(125, 211, 252, 0.75);
   box-shadow:
-    0 12px 24px -10px rgba(14, 165, 233, 0.13),
-    0 2px 6px -2px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    0 8px 20px -10px rgba(2, 132, 199, 0.12),
+    inset 0 1px 0 #ffffff;
 }
 
-/* 静态玻璃容器（用于无需整体上浮的大块布局容器或警告条） */
+/* 静态容器（不做整体悬浮位移动画） */
 .pm-glass-static:hover {
   transform: none;
+  border-color: var(--pm-glass-border);
 }
 
 .pm-glass-sidebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(244, 250, 255, 0.44) 100%);
-  backdrop-filter: blur(34px) saturate(120%) brightness(1.05);
-  -webkit-backdrop-filter: blur(34px) saturate(120%) brightness(1.05);
-  border-right: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 4px 0 24px -12px rgba(15, 23, 42, 0.05);
+  background: var(--pm-glass-sidebar);
+  backdrop-filter: blur(24px) saturate(120%);
+  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  border-right: 1px solid rgba(226, 232, 240, 0.92);
+  box-shadow: 4px 0 24px -16px rgba(15, 23, 42, 0.06);
+}
+
+/* 统一输入搜索外框焦点环 */
+.pm-input-shell {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.pm-input-shell:hover {
+  border-color: #cbd5e1;
+}
+
+.pm-input-shell:focus-within {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
 }
 
 .pm-btn-gradient {
-  background: linear-gradient(135deg, var(--pm-brand-start) 0%, var(--pm-brand-end) 100%);
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 52%, #0d9488 100%);
   color: #ffffff;
   border: none;
   font-weight: 600;
   transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
-  box-shadow: 0 10px 20px -8px rgba(14, 165, 233, 0.45);
+  box-shadow: 0 8px 18px -8px rgba(2, 132, 199, 0.45);
 }
 
 .pm-btn-gradient:hover {
   filter: brightness(1.04);
-  box-shadow: 0 14px 24px -8px rgba(13, 148, 136, 0.45);
+  box-shadow: 0 12px 22px -8px rgba(13, 148, 136, 0.45);
 }
 
 .pm-btn-gradient:active {
@@ -206,7 +253,7 @@
 .pm-highlight {
   background-color: #bae6fd;
   color: #0c4a6e;
-  padding: 0 4px;
+  padding: 1px 4px;
   border-radius: 4px;
   font-weight: 600;
 }

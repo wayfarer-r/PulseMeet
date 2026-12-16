@@ -75,7 +75,7 @@ async function handleRetranscribe() {
     if (snap) {
       progress.value = snap
     }
-    ElMessage.success('已重新启动 Whisper 异步转录任务')
+    ElMessage.success('已重新启动语音转写任务')
     connect(props.meetingId)
   } finally {
     retrying.value = false
@@ -97,7 +97,7 @@ onBeforeUnmount(cleanup)
 </script>
 
 <template>
-  <div class="pm-glass-tile pm-glass-static p-4 space-y-3 text-left">
+  <div class="pm-glass-tile pm-glass-static p-4 space-y-2.5 text-left">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <Loader2
@@ -117,35 +117,35 @@ onBeforeUnmount(cleanup)
         />
         <Sparkles v-else class="w-4 h-4 text-sky-600 shrink-0" aria-hidden="true" />
 
-        <span class="text-sm font-semibold text-slate-900">
-          Whisper AI 纪要引擎 · {{ progress?.stageLabel || '连接 SSE 进度流...' }}
+        <span class="text-xs sm:text-sm font-semibold text-slate-900">
+          Whisper AI 纪要引擎 · {{ progress?.stageLabel || '准备同步进度' }}
         </span>
       </div>
 
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
         :disabled="retrying || isRunning"
         @click="handleRetranscribe"
       >
         <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': retrying }" aria-hidden="true" />
-        <span>{{ isRunning ? '转录中' : '重新转录' }}</span>
+        <span>{{ isRunning ? '转写中' : '重新转录' }}</span>
       </button>
     </div>
 
     <el-progress
       :percentage="progress?.percent ?? 5"
       :status="progressStatus"
-      :stroke-width="8"
+      :stroke-width="7"
       :striped="isRunning"
       :striped-flow="isRunning"
     />
 
     <p
       class="text-xs leading-relaxed"
-      :class="progress?.transcribeStatus === 3 ? 'text-rose-700' : 'text-slate-600'"
+      :class="progress?.transcribeStatus === 3 ? 'text-rose-700' : 'text-slate-500'"
     >
-      {{ progress?.message || '正在通过 Server-Sent Events (SSE) 同步实时处理阶段...' }}
+      {{ progress?.message || '正在实时同步语音转写与摘要生成进度...' }}
     </p>
   </div>
 </template>

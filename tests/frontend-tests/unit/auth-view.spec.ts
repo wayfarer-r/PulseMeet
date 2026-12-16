@@ -179,8 +179,8 @@ describe('登录表单、路由守卫与工作台', () => {
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('test-login')
     expect(router.currentRoute.value.fullPath).toBe(target)
     expect(page.get('h1').text()).toContain(profile.memberName)
-    expect(page.get('nav').text()).toContain('会员时长中心')
-    expect(page.text()).toContain('UP')
+    expect(page.get('nav').text()).toContain('会员与权益')
+    expect(page.text()).toContain('引擎就绪')
   })
 
   it('M2-TC-05 刷新时从本地恢复登录态，已登录访问认证页回到工作台', async () => {

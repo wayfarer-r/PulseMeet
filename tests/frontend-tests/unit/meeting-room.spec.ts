@@ -118,8 +118,8 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
     await flushPromises()
   }
 
-  const start = () => click('进入会议室并开始录制')
-  const finish = () => click('结束并保存视频')
+  const start = () => click('开始录制会议')
+  const finish = () => click('结束并保存')
 
   it('M3-TC-01 标题和时长越界时不申请设备，合法标题去除首尾空格后提交', async () => {
     const title = wrapper.get('#meeting-title-input')
@@ -144,13 +144,13 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
 
   it('IT-08 普通用户上限为 180 秒，更新会员资料后立即解锁 15、30、60 分钟', async () => {
     expect(wrapper.get('el-slider-stub').attributes('max')).toBe('180')
-    expect(wrapper.text()).not.toContain('30 分钟（会员）')
+    expect(wrapper.text()).not.toContain('30 分钟')
     store.setUser({ ...account, userType: 1, remainingDays: 90, maxMeetingDurationSec: 3600 })
     await nextTick()
     expect(wrapper.get('el-slider-stub').attributes('max')).toBe('3600')
-    expect(wrapper.text()).toContain('15 分钟（会员）')
-    expect(wrapper.text()).toContain('60 分钟（会员最长）')
-    await click('30 分钟（会员）')
+    expect(wrapper.text()).toContain('15 分钟')
+    expect(wrapper.text()).toContain('60 分钟')
+    await click('30 分钟')
     await start()
     expect(api.startMeetingApi).toHaveBeenCalledWith(expect.objectContaining({ plannedDurationSec: 1800 }))
     expect(wrapper.text()).toContain('倒计时 30:00')
@@ -159,7 +159,7 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
   it('IT-09 本地仍显示会员时，后端拒绝超时长会议不启动录制，也不取消未创建的会议', async () => {
     store.setUser({ ...account, userType: 1, remainingDays: 1, maxMeetingDurationSec: 3600 })
     await nextTick()
-    await click('15 分钟（会员）')
+    await click('15 分钟')
     const message = '普通用户单次会议上限为 3 分钟，开通会员可解锁最长 60 分钟'
     api.startMeetingApi.mockRejectedValueOnce(new Error(message))
     await start()
@@ -272,9 +272,9 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
     await start()
     expect(store.isRecordingMeeting).toBe(true)
     expect(blocksRefresh()).toBe(true)
-    await click('工作台概览')
+    await click('工作台')
     expect(router.currentRoute.value.path).toBe('/meeting-room')
-    expect(dialogs.alert.mock.calls[0][0]).toContain('结束并保存视频')
+    expect(dialogs.alert.mock.calls[0][0]).toContain('结束并保存')
     await click('安全退出登录')
     expect(dialogs.alert.mock.calls[1][1]).toBe('无法直接退出登录')
     expect(logout).not.toHaveBeenCalled()
@@ -293,18 +293,18 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
     expect(wrapper.get('el-progress-stub').attributes('percentage')).toBe('50')
     onProgress(100)
     await nextTick()
-    expect(wrapper.text()).toContain('FFmpeg 正在封装标准 MP4')
+    expect(wrapper.text()).toContain('正在生成高清 MP4 视频与标准音频归档')
     expect(blocksRefresh()).toBe(true)
-    await click('会员时长中心')
+    await click('会员与权益')
     expect(router.currentRoute.value.path).toBe('/meeting-room')
-    expect(messages.warning).toHaveBeenCalledWith(expect.stringContaining('正在上传并转码'))
+    expect(messages.warning).toHaveBeenCalledWith(expect.stringContaining('正在上传并归档'))
     await click('安全退出登录')
     expect(logout).not.toHaveBeenCalled()
     expect(store.isRecordingMeeting).toBe(true)
 
     archive(saved)
     await flushPromises()
-    expect(wrapper.text()).toContain('会议录制与 FFmpeg 归档完成')
+    expect(wrapper.text()).toContain('会议录制已完成归档')
     expect(store.isRecordingMeeting).toBe(false)
     expect(blocksRefresh()).toBe(false)
     await click('安全退出登录')
@@ -322,13 +322,13 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
     await finish()
     expect(messages.error).toHaveBeenCalledWith(reason)
     expect(wrapper.text()).not.toContain('正在处理并归档会议音视频')
-    expect(wrapper.text()).not.toContain('会议录制与 FFmpeg 归档完成')
+    expect(wrapper.text()).not.toContain('会议录制已完成归档')
     expect(store.isRecordingMeeting).toBe(false)
     expect(blocksRefresh()).toBe(false)
     await start()
     await finish()
     expect(api.uploadMeetingRecordingApi).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('会议录制与 FFmpeg 归档完成')
+    expect(wrapper.text()).toContain('会议录制已完成归档')
   })
 
   it('M3-TC-08 创建设备失败后释放媒体、取消已创建的会议并允许重新发起', async () => {

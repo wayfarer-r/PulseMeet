@@ -24,7 +24,7 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'dashboard',
         component: DashboardView,
-        meta: { title: '工作台概览' }
+        meta: { title: '工作台' }
       },
       {
         path: 'meeting-room',
@@ -36,19 +36,19 @@ const routes: RouteRecordRaw[] = [
         path: 'recordings',
         name: 'recordings',
         component: RecordingsView,
-        meta: { title: 'FFmpeg 录制库' }
+        meta: { title: '会议录像库' }
       },
       {
         path: 'minutes',
         name: 'minutes',
         component: MinutesCenterView,
-        meta: { title: 'AI 纪要与检索' }
+        meta: { title: '智能纪要' }
       },
       {
         path: 'membership',
         name: 'membership',
         component: MembershipView,
-        meta: { title: '会员时长中心' }
+        meta: { title: '会员与权益' }
       }
     ]
   },

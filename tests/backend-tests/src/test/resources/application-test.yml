@@ -17,9 +17,12 @@ meeting:
   whisper:
     mode: api
     api:
+      protocol: transcriptions
+      model: whisper-1
       api-key: ""
       base-url: http://127.0.0.1:1/v1
   llm:
     enabled: false
+    model: deepseek-v4.1-flash
     api-key: ""
     base-url: http://127.0.0.1:1/v1

@@ -10,7 +10,6 @@ import {
   Download,
   Edit3,
   FileSearch,
-  FolderArchive,
   Play,
   Save,
   Search,
@@ -53,7 +52,7 @@ const currentVideoTime = ref(0)
 const videoDuration = ref(0)
 const activeSegmentId = ref<number | null>(null)
 
-// 在线编辑模式
+// 结构化双栏在线编辑模式
 const isEditing = ref(false)
 const savingEdit = ref(false)
 const editForm = reactive({
@@ -91,13 +90,13 @@ function formatSec(sec?: number | null): string {
 function statusPillClass(status: number): string {
   switch (status) {
     case 2:
-      return 'bg-emerald-100/80 text-emerald-800'
+      return 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
     case 1:
-      return 'bg-sky-100/80 text-sky-800'
+      return 'bg-sky-50 text-sky-700 border border-sky-200/80'
     case 3:
-      return 'bg-rose-100/80 text-rose-800'
+      return 'bg-rose-50 text-rose-700 border border-rose-200/80'
     default:
-      return 'bg-amber-100/80 text-amber-800'
+      return 'bg-amber-50 text-amber-700 border border-amber-200/80'
   }
 }
 
@@ -173,20 +172,22 @@ function handleVideoTimeUpdate() {
     videoDuration.value = el.duration
   }
   const segs = displaySegments.value
-  const active = segs.find((s) => el.currentTime >= s.startSec && el.currentTime <= Math.max(s.endSec, s.startSec + 1.5))
+  const active = segs.find(
+    (s) => el.currentTime >= s.startSec && el.currentTime <= Math.max(s.endSec, s.startSec + 1.5)
+  )
   if (active) {
     activeSegmentId.value = active.id
   }
 }
 
 /**
- * 核心亮点：点击纪要时间戳段落，联动右侧 HTML5 视频播放器跳转至对应秒数播放
+ * 点击分段时间戳胶囊，驱动上方关联视频精准定位秒数播放
  */
 function jumpToSegment(seg: TranscriptSegmentItem) {
   activeSegmentId.value = seg.id
   const el = videoRef.value
   if (!el || !selectedDetail.value?.hasVideo) {
-    ElMessage.info(`该会议暂无可回放 MP4 视频（时间戳 ${formatSec(seg.startSec)}）`)
+    ElMessage.info(`当前会议暂无关联回放视频（时间戳 ${formatSec(seg.startSec)}）`)
     return
   }
 
@@ -233,7 +234,7 @@ async function saveEdits() {
     })
     selectedDetail.value = updated
     isEditing.value = false
-    ElMessage.success('纪要已保存并同步更新 MySQL 与本地归档文件')
+    ElMessage.success('会议纪要更改已保存')
     await runSearch(true)
   } finally {
     savingEdit.value = false
@@ -271,16 +272,17 @@ onMounted(() => {
 
 <template>
   <div class="max-w-7xl mx-auto space-y-5">
-    <!-- 顶部关键字全文检索 + 日期范围筛选栏（参考 light_04_minutes_search.png） -->
-    <section class="pm-glass-card pm-glass-static p-5 space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center gap-3.5">
-        <div class="flex-1 flex items-center gap-2 bg-white/80 border border-white rounded-2xl px-4 py-1.5 shadow-sm">
+    <!-- 顶部一体式全文检索与日期/状态过滤栏（去除底层 ngram 括注说明） -->
+    <section class="pm-glass-card pm-glass-static p-4 sm:p-5 space-y-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-3">
+        <!-- 搜索输入框 -->
+        <div class="flex-1 flex items-center gap-2.5 pm-input-shell rounded-xl px-3.5 py-2">
           <Search class="w-4 h-4 text-sky-600 shrink-0" aria-hidden="true" />
           <input
             v-model="keyword"
             type="text"
-            class="flex-1 bg-transparent border-none outline-none text-sm text-slate-900 placeholder:text-slate-400 py-1.5"
-            placeholder="输入关键字检索会议标题、摘要与纪要全文（支持 ngram 中文分词与单字检索）..."
+            class="flex-1 bg-transparent border-none outline-none text-sm text-slate-900 placeholder:text-slate-400"
+            placeholder="输入关键字检索会议标题、核心摘要或逐字稿全文..."
             @keyup.enter="runSearch(false)"
           />
           <button
@@ -294,12 +296,13 @@ onMounted(() => {
           </button>
           <span
             v-if="keyword.trim()"
-            class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100/90 text-sky-800 shrink-0 tabular-nums"
+            class="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/80 shrink-0 tabular-nums"
           >
             命中 {{ totalMeetings }} 场会议 · {{ totalMatches }} 处
           </span>
         </div>
 
+        <!-- 日期范围 + 搜索按键 -->
         <div class="flex flex-wrap items-center gap-2.5">
           <el-date-picker
             v-model="dateRange"
@@ -318,21 +321,21 @@ onMounted(() => {
             @click="runSearch(false)"
           >
             <Search class="w-4 h-4" aria-hidden="true" />
-            <span>全文检索</span>
+            <span>搜索</span>
           </button>
         </div>
       </div>
 
-      <!-- 快捷过滤胶囊 -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <!-- 快捷过滤胶囊行 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border"
+            class="px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer border"
             :class="
               quickFilter === 'all'
-                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                : 'bg-white/65 hover:bg-white text-slate-700 border-white/90'
+                ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                : 'bg-slate-50 hover:bg-white text-slate-600 border-slate-200/90'
             "
             @click="applyQuickFilter('all')"
           >
@@ -340,32 +343,32 @@ onMounted(() => {
           </button>
           <button
             type="button"
-            class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border"
+            class="px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer border"
             :class="
               quickFilter === 'week'
-                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                : 'bg-white/65 hover:bg-white text-slate-700 border-white/90'
+                ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                : 'bg-slate-50 hover:bg-white text-slate-600 border-slate-200/90'
             "
             @click="applyQuickFilter('week')"
           >
-            最近 7 天记录
+            近 7 天
           </button>
           <button
             type="button"
-            class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border"
+            class="px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer border"
             :class="
               quickFilter === 'parsed'
-                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                : 'bg-white/65 hover:bg-white text-slate-700 border-white/90'
+                ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                : 'bg-slate-50 hover:bg-white text-slate-600 border-slate-200/90'
             "
             @click="applyQuickFilter('parsed')"
           >
-            Whisper 已解析
+            已生成纪要
           </button>
         </div>
 
         <span class="text-xs text-slate-500 tabular-nums">
-          共检索到 <strong class="text-slate-800">{{ totalMeetings }}</strong> 场会议纪要
+          共 <strong class="text-slate-800">{{ totalMeetings }}</strong> 篇会议纪要
         </span>
       </div>
     </section>
@@ -375,24 +378,24 @@ onMounted(() => {
       v-if="!loadingList && items.length === 0"
       class="pm-glass-card pm-glass-static p-12 text-center space-y-4"
     >
-      <div class="w-14 h-14 rounded-2xl bg-sky-100/80 text-sky-600 flex items-center justify-center mx-auto">
+      <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
         <FileSearch class="w-7 h-7" aria-hidden="true" />
       </div>
       <h2 class="text-lg font-bold text-slate-900">
         {{ keyword.trim() ? `未找到包含「${keyword.trim()}」的会议纪要` : '暂无会议纪要记录' }}
       </h2>
-      <p class="text-sm text-slate-600 max-w-md mx-auto">
+      <p class="text-sm text-slate-500 max-w-md mx-auto">
         {{
           keyword.trim()
-            ? '可尝试更换关键字或放宽日期范围；您也可以在详情页手动补充纪要内容后进行检索。'
-            : '完成任意一场会议录制后，系统将自动通过 FFmpeg + Whisper 生成可检索的会议纪要。'
+            ? '建议尝试精简关键字或调整日期区间后重新搜索。'
+            : '完成会议录制后，系统将自动提取带时间戳的逐字稿与结构化摘要。'
         }}
       </p>
       <div class="flex items-center justify-center gap-3">
         <button
-          v-if="keyword.trim() || dateRange"
+          v-if="keyword.trim() || dateRange || quickFilter !== 'all'"
           type="button"
-          class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 cursor-pointer"
+          class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer"
           @click="keyword = ''; dateRange = null; quickFilter = 'all'; runSearch(false)"
         >
           重置筛选条件
@@ -408,19 +411,23 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- 左：检索结果与关键字高亮片段 | 右：视频回放 + 摘要 + 时间戳联动 + 编辑导出 -->
+    <!-- 主内容分栏：左侧高亮结果卡片流 | 右侧视频联动阅读态 / 结构化双栏在线编辑态 -->
     <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- 左侧结果列表 -->
-      <section class="lg:col-span-4 space-y-3" v-loading="loadingList">
+      <!-- 左栏：会议纪要检索列表 -->
+      <section class="lg:col-span-4 space-y-2.5 max-h-[820px] overflow-y-auto pr-1" v-loading="loadingList">
         <article
           v-for="item in items"
           :key="item.meetingId"
           class="pm-glass-card p-4 cursor-pointer space-y-2"
-          :class="selectedMeetingId === item.meetingId ? '!border-sky-400/90 ring-1 ring-sky-200/85' : ''"
+          :class="
+            selectedMeetingId === item.meetingId
+              ? '!border-sky-400 ring-1 ring-sky-300/85 !bg-white'
+              : ''
+          "
           @click="selectMeeting(item.meetingId)"
         >
           <div class="flex items-start justify-between gap-2">
-            <h3 class="text-sm font-bold text-slate-900 leading-snug">
+            <h3 class="text-sm font-bold text-slate-900 leading-snug line-clamp-1">
               <HighlightText :text="item.title" :keyword="keyword" />
             </h3>
             <span
@@ -433,11 +440,11 @@ onMounted(() => {
 
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums">
             <span class="inline-flex items-center gap-1">
-              <Calendar class="w-3.5 h-3.5" aria-hidden="true" />
+              <Calendar class="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               {{ item.meetingStartTime?.slice(0, 16) }}
             </span>
             <span class="inline-flex items-center gap-1">
-              <Clock class="w-3.5 h-3.5" aria-hidden="true" />
+              <Clock class="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               {{ formatSec(item.actualDurationSec) }}
             </span>
             <span v-if="item.matchCount > 0" class="text-sky-700 font-semibold">
@@ -445,163 +452,197 @@ onMounted(() => {
             </span>
           </div>
 
-          <p class="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+          <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">
             <HighlightText
-              :text="item.snippet || item.errorMsg || '等待 Whisper 转录完成...'"
+              :text="item.snippet || item.errorMsg || '正在生成会议纪要...'"
               :keyword="keyword"
             />
           </p>
         </article>
       </section>
 
-      <!-- 右侧详情、视频联动与在线编辑区 -->
-      <section class="lg:col-span-8 pm-glass-card pm-glass-static p-6 space-y-5" v-loading="loadingDetail">
+      <!-- 右栏：纪要详情与编辑工作台 -->
+      <section class="lg:col-span-8 pm-glass-card pm-glass-static p-5 md:p-6 space-y-5" v-loading="loadingDetail">
         <template v-if="selectedDetail">
-          <!-- 头部标题与操作按钮组 -->
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
-              <h2 class="text-xl font-bold text-slate-900">
-                <HighlightText :text="selectedDetail.title" :keyword="keyword" />
-              </h2>
-              <p class="text-xs text-slate-500 mt-1 tabular-nums">
-                会议 #{{ selectedDetail.meetingId }} · {{ selectedDetail.meetingStartTime }} · 录制时长 {{ formatSec(selectedDetail.actualDurationSec) }}
-              </p>
+          <!-- ==================== 状态 B：结构化左右双栏在线编辑页（对应图 09） ==================== -->
+          <div v-if="isEditing" class="space-y-5">
+            <!-- 编辑器顶部工具栏 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200/80">
+                  在线编辑模式
+                </span>
+                <h2 class="text-lg font-bold text-slate-900 mt-1">修订会议纪要与摘要</h2>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer"
+                  @click="isEditing = false"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  class="pm-btn-gradient px-5 py-2 rounded-xl text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  :disabled="savingEdit"
+                  @click="saveEdits"
+                >
+                  <Save class="w-4 h-4" aria-hidden="true" />
+                  <span>{{ savingEdit ? '保存中...' : '保存更改' }}</span>
+                </button>
+              </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                v-if="!isEditing"
-                type="button"
-                class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-                @click="enterEditMode"
-              >
-                <Edit3 class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
-                <span>编辑纪要</span>
-              </button>
-              <button
-                type="button"
-                class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-                @click="copyFullTranscript"
-              >
-                <Copy class="w-3.5 h-3.5" aria-hidden="true" />
-                <span>复制全文</span>
-              </button>
-              <a
-                :href="buildMinutesExportUrl(selectedDetail.meetingId, 'md')"
-                class="pm-btn-gradient px-3.5 py-1.5 rounded-xl text-xs inline-flex items-center gap-1.5"
-              >
-                <Download class="w-3.5 h-3.5" aria-hidden="true" />
-                <span>导出 MD</span>
-              </a>
-              <a
-                :href="buildMinutesExportUrl(selectedDetail.meetingId, 'txt')"
-                class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white border border-white/90 text-slate-700 inline-flex items-center gap-1.5"
-              >
-                <Download class="w-3.5 h-3.5" aria-hidden="true" />
-                <span>导出 TXT</span>
-              </a>
-            </div>
-          </div>
-
-          <!-- 内嵌 HTML5 Range 视频播放器（与下方时间戳段落实时联动） -->
-          <div v-if="selectedDetail.hasVideo" class="space-y-2">
-            <div class="rounded-2xl overflow-hidden bg-slate-900 aspect-video shadow-md">
-              <video
-                ref="videoRef"
-                :key="selectedVideoUrl"
-                :src="selectedVideoUrl"
-                controls
-                preload="metadata"
-                class="w-full h-full object-contain"
-                @timeupdate="handleVideoTimeUpdate"
+            <!-- 可编辑会议标题 -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-slate-700">会议标题</label>
+              <el-input
+                v-model="editForm.title"
+                maxlength="120"
+                show-word-limit
+                placeholder="请输入会议纪要标题"
               />
             </div>
-            <div class="flex items-center justify-between text-xs text-slate-500 tabular-nums px-1">
-              <span>提示：点击下方任意蓝色时间戳段落，视频将自动跳转至对应秒数播放</span>
-              <span>{{ formatSec(currentVideoTime) }} / {{ formatSec(videoDuration || selectedDetail.actualDurationSec) }}</span>
-            </div>
-          </div>
 
-          <!-- SSE 实时进度卡片（未完成或重转时可视化实时进度） -->
-          <TranscribeProgressCard
-            :meeting-id="selectedDetail.meetingId"
-            @completed="handleTranscribeDone"
-            @failed="handleTranscribeDone"
-          />
-
-          <!-- 本地双重持久化文件指示 -->
-          <div
-            v-if="selectedDetail.filePath"
-            class="flex items-center gap-2 text-xs text-teal-800 bg-teal-50/70 border border-teal-200/70 rounded-xl px-3.5 py-2"
-          >
-            <FolderArchive class="w-4 h-4 shrink-0 text-teal-600" aria-hidden="true" />
-            <span class="truncate">双重持久化归档路径：<span class="font-mono">{{ selectedDetail.filePath }}</span></span>
-          </div>
-
-          <!-- 在线编辑模式 -->
-          <div v-if="isEditing" class="pm-glass-tile pm-glass-static p-5 space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold text-slate-900">在线编辑会议纪要（保存时同步刷新 MySQL 与本地归档文件）</h3>
-              <button
-                type="button"
-                class="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                @click="isEditing = false"
-              >
-                取消编辑
-              </button>
-            </div>
-
-            <div class="space-y-1.5">
-              <label class="text-xs font-semibold text-slate-700">会议标题</label>
-              <el-input v-model="editForm.title" maxlength="120" />
-            </div>
-
-            <div class="space-y-1.5">
-              <label class="text-xs font-semibold text-slate-700">AI 结构化摘要（Markdown）</label>
-              <el-input v-model="editForm.summaryMd" type="textarea" :rows="6" placeholder="## 会议摘要..." />
-            </div>
-
-            <div class="space-y-1.5">
-              <label class="text-xs font-semibold text-slate-700">完整逐字稿文本（纳入 ngram 全文检索）</label>
-              <el-input v-model="editForm.content" type="textarea" :rows="7" placeholder="请输入或修订会议逐字稿..." />
-            </div>
-
-            <div class="flex justify-end gap-2.5">
-              <el-button @click="isEditing = false">取消</el-button>
-              <button
-                type="button"
-                class="pm-btn-gradient px-5 py-2 rounded-xl text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                :disabled="savingEdit"
-                @click="saveEdits"
-              >
-                <Save class="w-4 h-4" aria-hidden="true" />
-                <span>{{ savingEdit ? '正在保存...' : '保存并同步归档' }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- 阅读、高亮与时间戳联动模式 -->
-          <template v-else>
-            <!-- AI 结构化摘要卡 -->
-            <div class="pm-glass-tile pm-glass-static p-5 space-y-2.5 !bg-emerald-50/45 !border-emerald-200/60">
-              <div class="flex items-center gap-1.5 text-sm font-bold text-emerald-900">
-                <Sparkles class="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                <span>AI 核心摘要与待办事项</span>
+            <!-- 左右双栏结构化编辑区：左 AI 摘要 Markdown | 右 完整逐字稿 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="pm-glass-tile pm-glass-static p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Sparkles class="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
+                    <span>AI 核心摘要与待办 (Markdown)</span>
+                  </label>
+                </div>
+                <el-input
+                  v-model="editForm.summaryMd"
+                  type="textarea"
+                  :rows="13"
+                  placeholder="## 核心结论&#10;- 要点一&#10;&#10;## 待办事项&#10;- [ ] 跟进项..."
+                />
               </div>
-              <div class="whitespace-pre-wrap text-sm text-slate-700 leading-relaxed">
-                <HighlightText
-                  :text="selectedDetail.summaryMd || '暂未生成结构化摘要，可等待 Whisper 转录完成或点击上方「编辑纪要」手动补充。'"
-                  :keyword="keyword"
+
+              <div class="pm-glass-tile pm-glass-static p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-bold text-slate-800">完整会议逐字稿</label>
+                </div>
+                <el-input
+                  v-model="editForm.content"
+                  type="textarea"
+                  :rows="13"
+                  placeholder="请输入或修订会议完整逐字稿内容..."
                 />
               </div>
             </div>
+          </div>
 
-            <!-- 完整转录纪要（点击时间戳联动视频跳转 + 关键字高亮） -->
+          <!-- ==================== 状态 A：视频联动阅读与高亮回溯页（对应图 08） ==================== -->
+          <template v-else>
+            <!-- 顶部标题与 4 项功能按钮栏 -->
+            <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+              <div class="min-w-0 flex-1">
+                <h2 class="text-xl font-bold text-slate-900">
+                  <HighlightText :text="selectedDetail.title" :keyword="keyword" />
+                </h2>
+                <p class="text-xs text-slate-500 mt-1 tabular-nums">
+                  {{ selectedDetail.meetingStartTime }} · 录制时长 {{ formatSec(selectedDetail.actualDurationSec) }}
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  @click="enterEditMode"
+                >
+                  <Edit3 class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+                  <span>编辑纪要</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  @click="copyFullTranscript"
+                >
+                  <Copy class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>复制全文</span>
+                </button>
+                <a
+                  :href="buildMinutesExportUrl(selectedDetail.meetingId, 'md')"
+                  class="pm-btn-gradient px-3.5 py-1.5 rounded-xl text-xs inline-flex items-center gap-1.5"
+                >
+                  <Download class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>导出 MD</span>
+                </a>
+                <a
+                  :href="buildMinutesExportUrl(selectedDetail.meetingId, 'txt')"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center gap-1.5"
+                >
+                  <Download class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>导出 TXT</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- 中部双栏：左联动视频播放窗 + 右 AI 核心摘要与待办卡 -->
+            <div
+              class="grid grid-cols-1 gap-4 items-stretch"
+              :class="selectedDetail.hasVideo ? 'xl:grid-cols-12' : ''"
+            >
+              <!-- 左：关联视频播放器 -->
+              <div v-if="selectedDetail.hasVideo" class="xl:col-span-7 flex flex-col justify-between gap-2">
+                <div class="rounded-2xl overflow-hidden bg-slate-950 aspect-video shadow-sm">
+                  <video
+                    ref="videoRef"
+                    :key="selectedVideoUrl"
+                    :src="selectedVideoUrl"
+                    controls
+                    preload="metadata"
+                    class="w-full h-full object-contain"
+                    @timeupdate="handleVideoTimeUpdate"
+                  />
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500 tabular-nums px-1">
+                  <span>点击下方时间戳可直接定位视频画面</span>
+                  <span class="font-mono font-medium text-slate-600">
+                    {{ formatSec(currentVideoTime) }} / {{ formatSec(videoDuration || selectedDetail.actualDurationSec) }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- 右：AI 结构化摘要与待办卡 -->
+              <div
+                class="pm-glass-tile pm-glass-static p-4 flex flex-col justify-between !bg-teal-50/45 !border-teal-200/70"
+                :class="selectedDetail.hasVideo ? 'xl:col-span-5' : ''"
+              >
+                <div class="space-y-2.5">
+                  <div class="flex items-center gap-1.5 text-sm font-bold text-teal-900">
+                    <Sparkles class="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
+                    <span>AI 核心摘要与待办事项</span>
+                  </div>
+                  <div class="whitespace-pre-wrap text-xs sm:text-sm text-slate-700 leading-relaxed max-h-60 overflow-y-auto pr-1">
+                    <HighlightText
+                      :text="selectedDetail.summaryMd || '暂未生成结构化摘要，可等待转写完成或点击「编辑纪要」补充。'"
+                      :keyword="keyword"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 实时转写进度与重转控制条 -->
+            <TranscribeProgressCard
+              :meeting-id="selectedDetail.meetingId"
+              @completed="handleTranscribeDone"
+              @failed="handleTranscribeDone"
+            />
+
+            <!-- 底部交互式时间戳逐字稿列表 -->
             <div class="space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-slate-900">完整转录纪要（点击时间戳联动视频定位）</h3>
+                <h3 class="text-sm font-bold text-slate-900">会议逐字稿</h3>
                 <span v-if="displaySegments.length" class="text-xs text-slate-500 tabular-nums">
-                  共 {{ displaySegments.length }} 个时间戳分段
+                  共 {{ displaySegments.length }} 段 · 点击时间戳跳转回放
                 </span>
               </div>
 
@@ -613,10 +654,10 @@ onMounted(() => {
                   v-for="seg in displaySegments"
                   :key="seg.id"
                   type="button"
-                  class="w-full text-left pm-glass-tile px-4 py-3 flex items-start gap-3 text-sm cursor-pointer transition-all"
+                  class="w-full text-left pm-glass-tile px-3.5 py-3 flex items-start gap-3 text-sm cursor-pointer transition-all"
                   :class="
                     activeSegmentId === seg.id
-                      ? '!border-sky-400 !bg-sky-50/80 ring-1 ring-sky-200'
+                      ? '!border-sky-400 !bg-sky-50/85 ring-1 ring-sky-200'
                       : ''
                   "
                   @click="jumpToSegment(seg)"
@@ -626,7 +667,7 @@ onMounted(() => {
                     :class="
                       activeSegmentId === seg.id
                         ? 'bg-sky-600 text-white'
-                        : 'bg-sky-100/85 text-sky-800'
+                        : 'bg-sky-50 text-sky-700 border border-sky-200/70'
                     "
                   >
                     <Play class="w-3 h-3 fill-current" aria-hidden="true" />
@@ -651,7 +692,7 @@ onMounted(() => {
               </div>
 
               <div v-else class="pm-glass-tile pm-glass-static py-8 text-center text-xs text-slate-500">
-                暂无逐字稿内容；可点击上方「重新转录」或「编辑纪要」录入演示文本。
+                暂无逐字稿内容，可点击上方「重新转录」或「编辑纪要」录入会议记录。
               </div>
             </div>
           </template>

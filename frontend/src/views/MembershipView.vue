@@ -8,9 +8,10 @@ import {
   Clock,
   Crown,
   Edit3,
+  Mail,
   QrCode,
-  ShieldCheck,
-  Sparkles
+  Sparkles,
+  User
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -27,12 +28,12 @@ const loading = ref(false)
 const plans = ref<MembershipPlan[]>([])
 const logs = ref<RechargeLogItem[]>([])
 
-// 模拟支付弹窗状态
+// 订阅收银台弹窗状态
 const payDialogVisible = ref(false)
 const selectedPlan = ref<MembershipPlan | null>(null)
 const paying = ref(false)
 
-// 编辑资料弹窗状态
+// 编辑个人资料弹窗状态
 const profileDialogVisible = ref(false)
 const profileFormRef = ref<FormInstance>()
 const savingProfile = ref(false)
@@ -91,7 +92,7 @@ const maxMinutesText = computed(() => {
 })
 
 /**
- * 预览充值后的新有效期截止日期（与后端策略保持一致）
+ * 预览开通/续费后的预计新到期时间（与后端有效期策略一致）
  */
 const predictedEndTimeText = computed(() => {
   if (!selectedPlan.value) return '-'
@@ -132,12 +133,12 @@ async function loadAllData() {
   }
 }
 
-function openMockPay(plan: MembershipPlan) {
+function openCheckoutModal(plan: MembershipPlan) {
   selectedPlan.value = plan
   payDialogVisible.value = true
 }
 
-async function confirmMockPay() {
+async function confirmCheckout() {
   if (!selectedPlan.value) return
   paying.value = true
   try {
@@ -145,7 +146,7 @@ async function confirmMockPay() {
     authStore.setUser(result.user)
     logs.value = [result.log, ...logs.value]
     payDialogVisible.value = false
-    ElMessage.success(`模拟支付成功！已开通${selectedPlan.value.name}（+${selectedPlan.value.days} 天）`)
+    ElMessage.success(`已成功开通${selectedPlan.value.name}（+${selectedPlan.value.days} 天）`)
   } finally {
     paying.value = false
   }
@@ -180,57 +181,66 @@ onMounted(loadAllData)
 
 <template>
   <div class="max-w-6xl mx-auto space-y-6" v-loading="loading">
-    <!-- 顶部说明栏 -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <!-- 页面标题栏（精简克制，去除冗余“模拟支付”警示横幅） -->
+    <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold text-slate-900">会员充值与权益管理</h1>
-        <p class="text-sm text-slate-600 mt-1">支持站内模拟扫码直充，首次开通从当前起算，未过期续费自动顺延累加。</p>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">会员与权益中心</h1>
+        <p class="text-sm text-slate-500 mt-1">
+          按需选择订阅方案，有效期内续费时长将在原到期日基础上自动顺延累加。
+        </p>
       </div>
-      <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-emerald-100/75 text-emerald-800 border border-white/80">
-        <ShieldCheck class="w-4 h-4 text-emerald-600" aria-hidden="true" />
-        站内模拟直充模式 · 无需真实扣款
-      </span>
     </div>
 
-    <!-- 用户当前会员状态总览卡 -->
+    <!-- 顶部双栏：左个人 VIP 身份名片 + 右有效期配额进度条（对应图 10） -->
     <section class="pm-glass-card pm-glass-static p-6 md:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-      <div class="lg:col-span-6 flex items-center gap-4">
+      <!-- 左侧身份名片 -->
+      <div class="lg:col-span-6 flex items-start sm:items-center gap-4">
         <div
           class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-bold text-white shadow-md shrink-0"
-          style="background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%)"
+          style="background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%)"
         >
           {{ user?.memberName?.slice(0, 1) || '会' }}
         </div>
-        <div class="min-w-0 space-y-1.5">
+
+        <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2 class="text-xl font-bold text-slate-900 truncate">{{ user?.memberName || '-' }}</h2>
             <span
-              class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold"
+              class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border"
               :class="
                 isMember
-                  ? 'bg-sky-100/85 text-sky-800 border border-sky-200/80'
-                  : 'bg-slate-100/85 text-slate-600 border border-slate-200/80'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200/90'
+                  : 'bg-slate-100 text-slate-600 border-slate-200/80'
               "
             >
-              <Crown class="w-3.5 h-3.5" aria-hidden="true" />
+              <Crown class="w-3.5 h-3.5" :class="isMember ? 'text-amber-600' : 'text-slate-500'" aria-hidden="true" />
               {{ isMember ? '尊享会员' : '普通用户' }}
             </span>
+
             <button
               type="button"
-              class="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 cursor-pointer"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100/80 border border-sky-200/70 transition-colors cursor-pointer"
               @click="openProfileEdit"
             >
               <Edit3 class="w-3.5 h-3.5" aria-hidden="true" />
-              编辑资料
+              <span>编辑资料</span>
             </button>
           </div>
-          <div class="text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>账号：{{ user?.username || '-' }}</span>
-            <span>联系方式：{{ user?.contact || '-' }}</span>
+
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+            <span class="inline-flex items-center gap-1">
+              <User class="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              账号：{{ user?.username || '-' }}
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <Mail class="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              {{ user?.contact || '-' }}
+            </span>
           </div>
-          <div class="text-sm text-slate-700 tabular-nums">
-            <span class="text-slate-500">当前有效期：</span>
-            <span v-if="isMember" class="font-semibold text-slate-900">
+
+          <div class="text-xs sm:text-sm text-slate-600 tabular-nums">
+            <span class="text-slate-400">有效周期：</span>
+            <span v-if="isMember" class="font-semibold text-slate-800">
               {{ formatDateOnly(user?.memberStartTime) }} 至 {{ formatDateOnly(user?.memberEndTime) }}
             </span>
             <span v-else class="text-slate-500">尚未开通或已过期</span>
@@ -238,79 +248,110 @@ onMounted(loadAllData)
         </div>
       </div>
 
-      <div class="lg:col-span-6 space-y-3.5">
+      <!-- 右侧有效期进度条与核心权益配额 -->
+      <div class="lg:col-span-6 lg:border-l lg:border-slate-200/75 lg:pl-6 space-y-3.5">
         <div class="flex items-center justify-between text-sm">
-          <span class="font-semibold text-slate-800 tabular-nums">
+          <span class="font-bold text-slate-900 tabular-nums">
             剩余会员时长：{{ user?.remainingDays ?? 0 }} 天
           </span>
-          <span class="text-xs font-semibold" :class="isMember ? 'text-emerald-700' : 'text-slate-500'">
-            {{ isMember ? '会员权益生效中' : '普通基础版' }}
+          <span
+            class="px-2.5 py-0.5 rounded-full text-xs font-semibold"
+            :class="isMember ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+          >
+            {{ isMember ? '权益生效中' : '基础配额' }}
           </span>
         </div>
 
-        <div class="h-2.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+        <div class="h-2.5 w-full rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
           <div
             class="h-full rounded-full transition-all duration-500"
-            style="background: linear-gradient(90deg, #0ea5e9 0%, #0d9488 100%)"
+            style="background: linear-gradient(90deg, #0284c7 0%, #0ea5e9 55%, #0d9488 100%)"
             :style="{ width: `${remainingProgress}%` }"
           />
         </div>
 
-        <div class="grid grid-cols-2 gap-3 pt-1">
+        <div class="grid grid-cols-2 gap-3 pt-0.5">
           <div class="pm-glass-tile pm-glass-static px-4 py-3">
             <div class="text-xs text-slate-500 flex items-center gap-1.5">
               <Clock class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
-              单次会议倒计时上限
+              单场录制时长上限
             </div>
             <div class="text-base font-bold text-slate-900 mt-1 tabular-nums">{{ maxMinutesText }}</div>
           </div>
+
           <div class="pm-glass-tile pm-glass-static px-4 py-3">
             <div class="text-xs text-slate-500 flex items-center gap-1.5">
               <Sparkles class="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-              AI 纪要与视频回溯
+              智能纪要与视频回溯
             </div>
             <div class="text-base font-bold text-slate-900 mt-1">
-              {{ isMember ? '全功能优先通道' : '基础体验可用' }}
+              {{ isMember ? '优先转写与永久留存' : '基础转写与全文检索' }}
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 三档会员套餐卡片（30 / 90 / 120 天） -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <!-- 中部三档阶梯订阅套餐卡片（30 / 90 [推荐] / 120 天） -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
       <article
         v-for="plan in plans"
         :key="plan.code"
         class="pm-glass-card p-6 flex flex-col justify-between gap-6 relative"
-        :class="plan.recommended ? '!border-sky-300/90 ring-1 ring-sky-200/70' : ''"
+        :class="
+          plan.recommended
+            ? '!border-sky-400 ring-2 ring-sky-500/15 shadow-lg'
+            : ''
+        "
       >
-        <span
+        <!-- 主推套餐顶部渐变高亮条与角标 -->
+        <div
           v-if="plan.recommended"
-          class="absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-semibold text-white shadow-sm"
-          style="background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%)"
-        >
-          推荐方案 · 性价比优选
-        </span>
+          class="absolute inset-x-0 top-0 h-1.5"
+          style="background: linear-gradient(90deg, #0284c7 0%, #0ea5e9 50%, #0d9488 100%)"
+        />
 
         <div class="space-y-4">
-          <div>
-            <div class="text-sm font-semibold text-slate-700">{{ plan.name }}</div>
-            <div class="mt-2 flex items-baseline gap-2">
-              <span class="text-4xl font-bold tracking-tight text-slate-900 tabular-nums">{{ plan.days }}</span>
-              <span class="text-sm font-medium text-slate-600">天</span>
-              <span class="ml-auto text-lg font-bold text-sky-700 tabular-nums">¥{{ Number(plan.amount).toFixed(2) }}</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-2">{{ plan.description }}</p>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-base font-bold text-slate-900">{{ plan.name }}</span>
+            <span
+              v-if="plan.recommended"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white shadow-xs"
+              style="background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%)"
+            >
+              最受欢迎 · 推荐方案
+            </span>
+            <span
+              v-else
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 tabular-nums"
+            >
+              {{ plan.days }} 天周期
+            </span>
           </div>
 
-          <ul class="space-y-2.5 pt-2 border-t border-white/70">
+          <!-- 价格与天数展示 -->
+          <div class="pt-1">
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+                ¥{{ Number(plan.amount).toFixed(2) }}
+              </span>
+              <span class="text-xs font-medium text-slate-500 tabular-nums">/ {{ plan.days }} 天</span>
+            </div>
+            <p v-if="plan.description" class="text-xs text-slate-500 mt-2 leading-relaxed">
+              {{ plan.description }}
+            </p>
+          </div>
+
+          <!-- 套餐包含权益列表 -->
+          <ul v-if="plan.features?.length" class="space-y-2.5 pt-3 border-t border-slate-100">
             <li
               v-for="feature in plan.features"
               :key="feature"
               class="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
             >
-              <Check class="w-4 h-4 text-teal-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <span class="w-4 h-4 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 mt-0.5">
+                <Check class="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
+              </span>
               <span>{{ feature }}</span>
             </li>
           </ul>
@@ -318,137 +359,148 @@ onMounted(loadAllData)
 
         <button
           type="button"
-          class="w-full py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer"
+          class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer"
           :class="
             plan.recommended
               ? 'pm-btn-gradient'
               : plan.code === 'YEAR'
-                ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm'
-                : 'bg-white/80 hover:bg-white text-slate-800 border border-slate-200/80 shadow-sm'
+                ? 'bg-slate-900 text-white hover:bg-slate-800 shadow-xs'
+                : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-xs'
           "
-          @click="openMockPay(plan)"
+          @click="openCheckoutModal(plan)"
         >
           {{ isMember ? `立即续费 ${plan.days} 天` : `立即开通 ${plan.days} 天` }}
         </button>
       </article>
     </section>
 
-    <!-- 历史充值记录表格 -->
+    <!-- 底部标准财务订阅与时长变动明细表 -->
     <section class="pm-glass-card pm-glass-static p-6 space-y-4">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <CalendarClock class="w-5 h-5 text-sky-600" aria-hidden="true" />
-          <h3 class="text-base font-bold text-slate-900">最近站内开通与时长变动记录</h3>
+          <h3 class="text-base font-bold text-slate-900">订阅与时长变动明细</h3>
         </div>
-        <span class="text-xs text-slate-500">提交模拟支付后即时更新会员结束时间</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 tabular-nums">
+          共 {{ logs.length }} 笔记录
+        </span>
       </div>
 
       <div v-if="logs.length === 0" class="pm-glass-tile pm-glass-static py-10 text-center text-sm text-slate-500">
-        暂无充值记录，选择上方任意会员套餐即可体验站内模拟充值。
+        暂无充值记录，选择上方任意订阅方案即可即时开通会员权益。
       </div>
 
       <div v-else class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-sm">
           <thead>
-            <tr class="border-b border-slate-200/70 text-xs text-slate-500">
-              <th class="py-3 px-3 font-medium">记录编号</th>
-              <th class="py-3 px-3 font-medium">会员方案</th>
-              <th class="py-3 px-3 font-medium">充值天数</th>
-              <th class="py-3 px-3 font-medium">模拟金额</th>
-              <th class="py-3 px-3 font-medium">新到期时间</th>
-              <th class="py-3 px-3 font-medium">状态</th>
-              <th class="py-3 px-3 font-medium text-right">操作时间</th>
+            <tr class="border-b border-slate-200/80 text-xs text-slate-500 bg-slate-50/70">
+              <th class="py-3 px-3.5 font-semibold rounded-l-lg">订单编号</th>
+              <th class="py-3 px-3.5 font-semibold">订阅方案</th>
+              <th class="py-3 px-3.5 font-semibold">变动时长</th>
+              <th class="py-3 px-3.5 font-semibold">订单金额</th>
+              <th class="py-3 px-3.5 font-semibold">生效后到期时间</th>
+              <th class="py-3 px-3.5 font-semibold">状态</th>
+              <th class="py-3 px-3.5 font-semibold text-right rounded-r-lg">创建时间</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-200/50">
-            <tr v-for="row in logs" :key="row.id" class="hover:bg-white/40 transition-colors">
-              <td class="py-3.5 px-3 font-mono text-xs text-slate-700">{{ row.orderNo }}</td>
-              <td class="py-3.5 px-3 font-semibold text-slate-900">{{ row.planName }}</td>
-              <td class="py-3.5 px-3 font-semibold text-sky-700 tabular-nums">+{{ row.addDays }} 天</td>
-              <td class="py-3.5 px-3 text-slate-700 tabular-nums">¥{{ Number(row.amount).toFixed(2) }}</td>
-              <td class="py-3.5 px-3 text-slate-700 tabular-nums">{{ row.afterEndTime }}</td>
-              <td class="py-3.5 px-3">
-                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100/80 text-emerald-800">
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="row in logs" :key="row.id" class="hover:bg-sky-50/40 transition-colors">
+              <td class="py-3.5 px-3.5 font-mono text-xs text-slate-600">{{ row.orderNo }}</td>
+              <td class="py-3.5 px-3.5 font-semibold text-slate-900">{{ row.planName }}</td>
+              <td class="py-3.5 px-3.5 font-semibold text-sky-700 tabular-nums">+{{ row.addDays }} 天</td>
+              <td class="py-3.5 px-3.5 font-medium text-slate-800 tabular-nums">¥{{ Number(row.amount).toFixed(2) }}</td>
+              <td class="py-3.5 px-3.5 text-slate-600 tabular-nums">{{ row.afterEndTime }}</td>
+              <td class="py-3.5 px-3.5">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                   <CheckCircle2 class="w-3.5 h-3.5" aria-hidden="true" />
                   已生效
                 </span>
               </td>
-              <td class="py-3.5 px-3 text-right text-xs text-slate-500 tabular-nums">{{ row.createTime }}</td>
+              <td class="py-3.5 px-3.5 text-right text-xs text-slate-500 tabular-nums">{{ row.createTime }}</td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- 模拟支付二维码确认弹窗 -->
+    <!-- 弹窗 1：确认订阅收银台弹窗（对应图 11，克制收纳一枚“沙箱环境 · 免扣款”胶囊） -->
     <el-dialog
       v-model="payDialogVisible"
-      title="站内模拟支付确认"
+      title="确认订阅方案"
       width="440px"
       align-center
       destroy-on-close
     >
-      <div v-if="selectedPlan" class="space-y-5">
-        <div class="rounded-2xl bg-sky-50/80 border border-sky-100 p-4 space-y-2 text-sm">
-          <div class="flex justify-between">
-            <span class="text-slate-600">已选套餐</span>
+      <div v-if="selectedPlan" class="space-y-4">
+        <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2.5 text-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">已选方案</span>
             <span class="font-bold text-slate-900">{{ selectedPlan.name }}（+{{ selectedPlan.days }} 天）</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-600">应付金额（模拟）</span>
-            <span class="font-bold text-sky-700 text-base tabular-nums">¥{{ Number(selectedPlan.amount).toFixed(2) }}</span>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">订单金额</span>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                沙箱环境 · 免扣款
+              </span>
+              <span class="font-bold text-sky-700 text-base tabular-nums">
+                ¥{{ Number(selectedPlan.amount).toFixed(2) }}
+              </span>
+            </div>
           </div>
-          <div class="flex justify-between text-xs pt-1 border-t border-sky-200/60">
-            <span class="text-slate-500">预计生效后新到期时间</span>
+          <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-200/70">
+            <span class="text-slate-500">预计新到期时间</span>
             <span class="font-semibold text-teal-700 tabular-nums">{{ predictedEndTimeText }}</span>
           </div>
         </div>
 
-        <!-- 模拟二维码展示区 -->
-        <div class="flex flex-col items-center justify-center py-4 px-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-          <div class="w-36 h-36 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center relative">
+        <!-- 扫码收银台展示区 -->
+        <div class="flex flex-col items-center justify-center py-5 px-6 rounded-2xl bg-white border border-slate-200/80 space-y-2.5">
+          <div class="w-36 h-36 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-xs flex items-center justify-center relative">
             <QrCode class="w-28 h-28 text-slate-800 stroke-[1.5]" aria-hidden="true" />
             <span
-              class="absolute px-2 py-0.5 rounded-md text-[10px] font-bold text-white"
-              style="background: linear-gradient(135deg, #0ea5e9, #0d9488)"
+              class="absolute px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-xs"
+              style="background: linear-gradient(135deg, #0284c7, #0d9488)"
             >
-              模拟支付
+              扫码开通
             </span>
           </div>
           <p class="text-xs text-slate-500 text-center">
-            教学实训演示专用模拟二维码，无需真实微信/支付宝付款，点击下方按钮即可完成回调入账。
+            确认订阅时长与到期时间无误后，点击下方按钮即时入账生效
           </p>
         </div>
       </div>
 
       <template #footer>
-        <div class="flex items-center justify-end gap-3">
+        <div class="flex items-center justify-end gap-2.5">
           <el-button @click="payDialogVisible = false">取消</el-button>
           <button
             type="button"
             class="pm-btn-gradient px-5 py-2 rounded-xl text-sm cursor-pointer disabled:opacity-60"
             :disabled="paying"
-            @click="confirmMockPay"
+            @click="confirmCheckout"
           >
-            {{ paying ? '正在处理...' : '确认模拟支付' }}
+            {{ paying ? '正在处理...' : '确认支付开通' }}
           </button>
         </div>
       </template>
     </el-dialog>
 
-    <!-- 编辑个人资料弹窗 -->
-    <el-dialog v-model="profileDialogVisible" title="修改个人资料" width="420px" align-center>
+    <!-- 弹窗 2：编辑个人资料弹窗（对应图 11） -->
+    <el-dialog v-model="profileDialogVisible" title="编辑个人资料" width="420px" align-center>
       <el-form ref="profileFormRef" :model="profileForm" :rules="profileRules" label-position="top">
-        <el-form-item label="会员名称 / 昵称" prop="memberName">
-          <el-input v-model="profileForm.memberName" placeholder="请输入 2-32 位昵称" />
+        <el-form-item label="会员昵称" prop="memberName">
+          <el-input v-model="profileForm.memberName" placeholder="请输入 2-32 位会员昵称" />
         </el-form-item>
         <el-form-item label="联系方式（手机号或邮箱）" prop="contact">
-          <el-input v-model="profileForm.contact" placeholder="请输入 11 位手机号或邮箱" />
+          <el-input v-model="profileForm.contact" placeholder="请输入 11 位手机号或邮箱地址" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="profileDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingProfile" @click="handleSaveProfile">保存资料</el-button>
+        <div class="flex items-center justify-end gap-2.5">
+          <el-button @click="profileDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="savingProfile" @click="handleSaveProfile">保存资料</el-button>
+        </div>
       </template>
     </el-dialog>
   </div>
