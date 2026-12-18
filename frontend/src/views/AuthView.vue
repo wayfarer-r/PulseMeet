@@ -47,6 +47,18 @@ const registerForm = reactive({
 
 const codePhone = ref('')
 const verifyCode = ref('')
+const joinDialogVisible = ref(false)
+const quickJoinCode = ref('')
+
+function handleQuickJoinByCode() {
+  const clean = quickJoinCode.value.replace(/\s+/g, '').trim()
+  if (!clean) {
+    ElMessage.warning('请输入 9 位数字会议号')
+    return
+  }
+  joinDialogVisible.value = false
+  router.push(`/join/${clean}`)
+}
 
 const contactPattern = /^(1[3-9]\d{9}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$/
 const usernamePattern = /^[a-zA-Z0-9_]{3,32}$/
@@ -328,7 +340,48 @@ async function handleRegister() {
           </span>
           <span class="auth-topbar__name">PulseMeet</span>
         </div>
+        <button
+          type="button"
+          class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors cursor-pointer"
+          @click="joinDialogVisible = true"
+        >
+          免登录 · 输入会议号加入 →
+        </button>
       </header>
+
+      <div
+        v-if="joinDialogVisible"
+        class="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+        @click.self="joinDialogVisible = false"
+      >
+        <div class="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">免登录加入在线会议</h3>
+            <button
+              type="button"
+              class="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
+              @click="joinDialogVisible = false"
+            >
+              关闭
+            </button>
+          </div>
+          <input
+            v-model="quickJoinCode"
+            type="text"
+            maxlength="16"
+            placeholder="请输入 9 位数字会议号，如 839201475"
+            class="w-full text-sm font-mono rounded-xl border border-slate-200 px-3.5 py-2.5 outline-none focus:border-sky-500"
+            @keyup.enter="handleQuickJoinByCode"
+          />
+          <button
+            type="button"
+            class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold cursor-pointer"
+            @click="handleQuickJoinByCode"
+          >
+            立即加入会议
+          </button>
+        </div>
+      </div>
 
       <main class="auth-content">
         <section class="auth-card">
@@ -1110,6 +1163,8 @@ async function handleRegister() {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   height: 76px;
   padding: 0 clamp(20px, 3vw, 40px);
   background: #ffffff;

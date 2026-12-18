@@ -9,6 +9,7 @@ import com.pulsemeet.dto.StartMeetingRequest;
 import com.pulsemeet.engine.FFmpegService;
 import com.pulsemeet.entity.MeetingMinutes;
 import com.pulsemeet.entity.MeetingRecord;
+import com.pulsemeet.event.MeetingCancelledEvent;
 import com.pulsemeet.event.MeetingMediaReadyEvent;
 import com.pulsemeet.mapper.MeetingMinutesMapper;
 import com.pulsemeet.mapper.MeetingRecordMapper;
@@ -154,6 +155,7 @@ public class MeetingService {
             record.setMeetingStatus(STATUS_FAILED);
             record.setEndTime(LocalDateTime.now());
             meetingRecordMapper.updateById(record);
+            eventPublisher.publishEvent(new MeetingCancelledEvent(this, meetingId));
         }
     }
 

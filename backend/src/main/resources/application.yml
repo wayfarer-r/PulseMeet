@@ -112,6 +112,18 @@ meeting:
     # 会员用户单次会议倒计时上限（秒）：默认 60 分钟
     member-max-duration-sec: 3600
 
+# 在线实时会议与 LiveKit SFU 配置
+pulsemeet:
+  # 留空时自动根据请求 Origin 或本机局域网 IP 生成参会链接；部署到域名或指定端口时可通过 PUBLIC_BASE_URL 覆盖
+  public-base-url: ${PUBLIC_BASE_URL:}
+  livekit:
+    api-url: ${LIVEKIT_API_URL:http://127.0.0.1:7880}
+    # 留空时自动根据当前请求/局域网 IP 生成 ws(s) 地址；若使用 Caddy HTTPS 反代或云服务可显式指定 LIVEKIT_CLIENT_URL
+    client-url: ${LIVEKIT_CLIENT_URL:}
+    api-key: ${LIVEKIT_API_KEY:devkey}
+    api-secret: ${LIVEKIT_API_SECRET:secret}
+    token-ttl-seconds: ${LIVEKIT_TOKEN_TTL_SECONDS:7200}
+
 logging:
   level:
     com.pulsemeet: info

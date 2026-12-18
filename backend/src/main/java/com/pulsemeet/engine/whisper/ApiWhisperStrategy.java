@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulsemeet.common.BusinessException;
 import com.pulsemeet.common.ErrorCode;
+import com.pulsemeet.common.OutboundHttpHelper;
 import com.pulsemeet.config.MeetingProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,13 +13,11 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +46,7 @@ public class ApiWhisperStrategy implements TranscriptionService {
 
     private final MeetingProperties meetingProperties;
     private final ObjectMapper objectMapper;
+    private final OutboundHttpHelper outboundHttpHelper;
 
     @Override
     public String getMode() {
@@ -111,13 +111,12 @@ public class ApiWhisperStrategy implements TranscriptionService {
         }
         body.add("timestamp_granularities[]", "segment");
 
-        RestTemplate restTemplate = buildRestTemplate(apiCfg.getTimeoutSeconds());
         log.info("调用云端 Whisper transcriptions 接口: endpoint={}, model={}, file={}",
                 endpoint, apiCfg.getModel(), wavAudioPath.getFileName());
         notifyProgress(progressCallback, 60);
 
-        ResponseEntity<byte[]> response = restTemplate.postForEntity(
-                endpoint, new HttpEntity<>(body, headers), byte[].class
+        ResponseEntity<byte[]> response = outboundHttpHelper.postForBytes(
+                endpoint, new HttpEntity<>(body, headers), apiCfg.getTimeoutSeconds()
         );
         notifyProgress(progressCallback, 80);
 
@@ -160,14 +159,14 @@ public class ApiWhisperStrategy implements TranscriptionService {
                     throw fbBizEx;
                 } catch (Exception fbEx) {
                     throw new BusinessException(ErrorCode.TRANSCRIBE_ERROR,
-                            "云端多模态音频转写失败: " + fbEx.getMessage());
+                            "云端多模态音频转写失败（已尝试代理与直连通道）: " + fbEx.getMessage());
                 }
             }
             if (primaryEx instanceof BusinessException bizEx) {
                 throw bizEx;
             }
             throw new BusinessException(ErrorCode.TRANSCRIBE_ERROR,
-                    "云端多模态音频转写失败，请检查网络、Base URL 或 API Key: " + primaryEx.getMessage());
+                    "云端多模态音频转写失败，请检查网络/代理、Base URL 或 API Key: " + primaryEx.getMessage());
         }
     }
 
@@ -207,12 +206,11 @@ public class ApiWhisperStrategy implements TranscriptionService {
         headers.setBearerAuth(apiCfg.getApiKey().trim());
         headers.set(HttpHeaders.USER_AGENT, USER_AGENT);
 
-        RestTemplate restTemplate = buildRestTemplate(apiCfg.getTimeoutSeconds());
         log.info("调用云端多模态音频转写接口: endpoint={}, model={}, file={}", endpoint, audioModel, fileName);
         notifyProgress(progressCallback, 60);
 
-        ResponseEntity<byte[]> response = restTemplate.postForEntity(
-                endpoint, new HttpEntity<>(requestBytes, headers), byte[].class
+        ResponseEntity<byte[]> response = outboundHttpHelper.postForBytes(
+                endpoint, new HttpEntity<>(requestBytes, headers), apiCfg.getTimeoutSeconds()
         );
         notifyProgress(progressCallback, 80);
 
@@ -360,14 +358,6 @@ public class ApiWhisperStrategy implements TranscriptionService {
             }
         }
         return trimmed;
-    }
-
-    private RestTemplate buildRestTemplate(int timeoutSec) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        int timeoutMs = Math.max(30, timeoutSec) * 1000;
-        factory.setConnectTimeout(15_000);
-        factory.setReadTimeout(timeoutMs);
-        return new RestTemplate(factory);
     }
 
     private List<TranscriptSegment> buildFallbackSegments(String fullText) {

@@ -23,3 +23,9 @@ Thumbs.db
 # Local secrets override
 application-local.yml
 .env.local
+
+# Downloaded binary tools
+tools/**/*.exe
+tools/**/*.log
+tools/**/livekit.generated.yaml
+tools/**/Caddyfile.generated

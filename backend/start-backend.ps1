@@ -57,7 +57,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "正在启动 Spring Boot 服务 (http://localhost:8080)..." -ForegroundColor Green
-& $javaExe "-Dfile.encoding=UTF-8" "-jar" "target\pulsemeet-backend-1.0.0.jar"
+& $javaExe "-Dfile.encoding=UTF-8" "-Djava.net.preferIPv4Stack=true" "-Djava.net.useSystemProxies=true" "-jar" "target\pulsemeet-backend-1.0.0.jar"
 } finally {
     Pop-Location
 }

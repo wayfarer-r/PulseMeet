@@ -16,7 +16,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
+                .allowedOriginPatterns(
+                        "http://localhost:*",
+                        "http://127.0.0.1:*",
+                        "https://localhost:*",
+                        "https://127.0.0.1:*",
+                        "http://192.168.*:*",
+                        "https://192.168.*:*",
+                        "http://10.*:*",
+                        "https://10.*:*",
+                        "http://172.*:*",
+                        "https://172.*:*"
+                )
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
                 .allowedHeaders("*")
                 .exposedHeaders("Content-Disposition", "Content-Range", "Accept-Ranges", "Content-Length")
@@ -33,6 +44,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/register",
                         "/api/auth/login",
                         "/api/membership/plans",
+                        "/api/public/meeting-rooms/**",
                         "/doc.html",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",

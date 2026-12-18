@@ -31,6 +31,12 @@ public enum ErrorCode {
     TRANSCRIBE_IN_PROGRESS(3002, "当前会议正在转录中，请勿重复提交"),
     TRANSCRIBE_ERROR(3003, "Whisper 语音转录失败"),
 
+    MEETING_ROOM_NOT_FOUND(4001, "会议号不存在或参会链接无效"),
+    MEETING_ROOM_ENDED(4002, "该场会议已结束"),
+    MEETING_ROOM_EXPIRED(4003, "该场会议已超过有效时长"),
+    MEETING_ROOM_PASSWORD_WRONG(4004, "入会密码错误"),
+    MEETING_ROOM_CONTROL_ERROR(4005, "实时会控操作执行失败"),
+
     SYSTEM_ERROR(500, "系统内部繁忙，请稍后重试");
 
     private final int code;

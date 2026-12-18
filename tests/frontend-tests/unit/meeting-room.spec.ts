@@ -19,14 +19,36 @@ const recorder = vi.hoisted(() => ({
   toggleMic: vi.fn(),
   toggleCamera: vi.fn(),
   toggleScreenShare: vi.fn(),
+  getLiveStream: vi.fn(() => null),
+  getHostOutboundStream: vi.fn(() => null),
+  attachRemoteAudioTrack: vi.fn(),
+  detachRemoteAudioTrack: vi.fn(),
   stopAndBuildBlob: vi.fn(),
   dispose: vi.fn()
+}))
+const liveApi = vi.hoisted(() => ({
+  openMeetingRoomApi: vi.fn(),
+  closeMeetingRoomApi: vi.fn(),
+  muteParticipantApi: vi.fn(),
+  grantParticipantPublishApi: vi.fn(),
+  kickParticipantApi: vi.fn()
+}))
+const liveClientMock = vi.hoisted(() => ({
+  connect: vi.fn(),
+  publishHostCompositeStream: vi.fn(),
+  sendChat: vi.fn(),
+  unlockAudioPlayback: vi.fn(),
+  disconnect: vi.fn()
 }))
 const dialogs = vi.hoisted(() => ({ confirm: vi.fn(), alert: vi.fn() }))
 const messages = vi.hoisted(() => ({
   success: vi.fn(), warning: vi.fn(), info: vi.fn(), error: vi.fn()
 }))
 vi.mock('@/api/meeting', () => api)
+vi.mock('@/api/meetingRoom', () => liveApi)
+vi.mock('@/utils/liveMeetingClient', () => ({
+  LiveMeetingClient: function () { return liveClientMock }
+}))
 vi.mock('@/api/auth', () => ({ logoutApi: logout }))
 vi.mock('@/utils/meetingRecorder', () => ({
   MeetingMediaController: function () { return recorder }
@@ -59,6 +81,28 @@ describe('真实会议室页面与侧栏、路由、录制状态联动', () => {
     api.startMeetingApi.mockResolvedValue(meeting)
     api.cancelMeetingApi.mockResolvedValue(null)
     api.uploadMeetingRecordingApi.mockResolvedValue(saved)
+    liveApi.openMeetingRoomApi.mockResolvedValue({
+      meetingId: 501,
+      title: meeting.title,
+      hostName: '测试员',
+      meetingCode: '839201475',
+      inviteUrl: 'http://localhost:3000/join/839201475',
+      localInviteUrl: 'http://localhost:3000/join/839201475',
+      serverUrl: 'ws://localhost:7880',
+      roomName: 'pm_501_test',
+      token: 'mock-jwt',
+      identity: 'host-1',
+      displayName: '测试员',
+      role: 'HOST',
+      requiresPassword: false,
+      allowParticipantMic: true,
+      allowParticipantCamera: true,
+      expiresAt: '2099-01-01 00:00:00'
+    })
+    liveApi.closeMeetingRoomApi.mockResolvedValue(null)
+    liveClientMock.connect.mockResolvedValue(undefined)
+    liveClientMock.publishHostCompositeStream.mockResolvedValue(undefined)
+    liveClientMock.disconnect.mockResolvedValue(undefined)
     recorder.start.mockResolvedValue({
       screenActive: true, cameraActive: true, micActive: true, warnings: [], previewStream: {}
     })

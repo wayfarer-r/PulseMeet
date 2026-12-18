@@ -44,12 +44,17 @@ export class MeetingMediaController {
 
   private audioCtx: AudioContext | null = null
   private audioDestination: MediaStreamAudioDestinationNode | null = null
+  private outboundAudioDestination: MediaStreamAudioDestinationNode | null = null
   private micSource: MediaStreamAudioSourceNode | null = null
   private micGain: GainNode | null = null
   private screenAudioSource: MediaStreamAudioSourceNode | null = null
+  private remoteAudioSources = new Map<string, MediaStreamAudioSourceNode>()
   private analyser: AnalyserNode | null = null
 
   private composedStream: MediaStream | null = null
+  private outboundStream: MediaStream | null = null
+  private canvasVideoTrack: MediaStreamTrack | null = null
+  private keepAliveGain: GainNode | null = null
   private recorder: MediaRecorder | null = null
   private recordedChunks: Blob[] = []
   private onScreenEndedCb?: () => void
@@ -106,6 +111,7 @@ export class MeetingMediaController {
     keepAliveOsc.connect(zeroGain)
     zeroGain.connect(this.audioDestination)
     keepAliveOsc.start()
+    this.keepAliveGain = zeroGain
 
     // 2. 采集屏幕共享（可选）
     if (options.enableScreen) {
@@ -158,6 +164,7 @@ export class MeetingMediaController {
 
     // 6. 合成最终音视频流并启动 MediaRecorder
     const canvasVideoStream = this.canvas.captureStream(24)
+    this.canvasVideoTrack = canvasVideoStream.getVideoTracks()[0] ?? null
     // 若 Web Audio 混音链路异常但麦克风流已获取，退回直接录制麦克风原始音轨，避免录出静音
     const mixedAudioTracks =
       this.micStream && !this.micGraphConnected
@@ -245,6 +252,76 @@ export class MeetingMediaController {
     return blob
   }
 
+  getLiveStream(): MediaStream | null {
+    return this.composedStream
+  }
+
+  /**
+   * 懒创建并导出供 LiveKit 外发的主持人音视频流（仅含主持人麦克风与屏幕系统音，不含远端参会者声音以免回声）
+   */
+  getHostOutboundStream(): MediaStream | null {
+    if (this.outboundStream) {
+      return this.outboundStream
+    }
+    if (!this.composedStream) {
+      return null
+    }
+    if (!this.audioCtx || (this.micStream && !this.micGraphConnected)) {
+      return this.composedStream
+    }
+
+    this.outboundAudioDestination = this.audioCtx.createMediaStreamDestination()
+    if (this.keepAliveGain) {
+      this.keepAliveGain.connect(this.outboundAudioDestination)
+    }
+    if (this.micGain) {
+      this.micGain.connect(this.outboundAudioDestination)
+    }
+    if (this.screenAudioSource) {
+      this.screenAudioSource.connect(this.outboundAudioDestination)
+    }
+
+    const outTracks: MediaStreamTrack[] = []
+    if (this.canvasVideoTrack) {
+      outTracks.push(this.canvasVideoTrack)
+    }
+    outTracks.push(...this.outboundAudioDestination.stream.getAudioTracks())
+    this.outboundStream = new MediaStream(outTracks)
+    return this.outboundStream
+  }
+
+  /**
+   * 将远端参会者开麦说话的音轨接入本地录制混音器（只连录制端，不连扬声器以免主持人听到回声）
+   */
+  attachRemoteAudioTrack(trackId: string, track: MediaStreamTrack) {
+    if (!this.audioCtx || !this.audioDestination || this.remoteAudioSources.has(trackId)) {
+      return
+    }
+    try {
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {})
+      }
+      const remoteStream = new MediaStream([track])
+      const sourceNode = this.audioCtx.createMediaStreamSource(remoteStream)
+      sourceNode.connect(this.audioDestination)
+      this.remoteAudioSources.set(trackId, sourceNode)
+    } catch {
+      // 忽略异常远端轨道，不影响主录制
+    }
+  }
+
+  detachRemoteAudioTrack(trackId: string) {
+    const node = this.remoteAudioSources.get(trackId)
+    if (node) {
+      try {
+        node.disconnect()
+      } catch {
+        // ignore
+      }
+      this.remoteAudioSources.delete(trackId)
+    }
+  }
+
   dispose() {
     if (this.drawTimer !== null) {
       clearInterval(this.drawTimer)
@@ -254,6 +331,14 @@ export class MeetingMediaController {
       clearInterval(this.levelTimer)
       this.levelTimer = null
     }
+    this.remoteAudioSources.forEach((node) => {
+      try {
+        node.disconnect()
+      } catch {
+        // ignore
+      }
+    })
+    this.remoteAudioSources.clear()
     this.stopScreenStream()
     this.stopCameraStream()
     this.stopMicStream()
@@ -261,6 +346,13 @@ export class MeetingMediaController {
       this.composedStream.getTracks().forEach((t) => t.stop())
       this.composedStream = null
     }
+    if (this.outboundAudioDestination) {
+      this.outboundAudioDestination.stream.getAudioTracks().forEach((t) => t.stop())
+      this.outboundAudioDestination = null
+    }
+    this.outboundStream = null
+    this.canvasVideoTrack = null
+    this.keepAliveGain = null
     if (this.audioCtx && this.audioCtx.state !== 'closed') {
       this.audioCtx.close().catch(() => {})
       this.audioCtx = null
@@ -290,6 +382,9 @@ export class MeetingMediaController {
     if (this.audioCtx && this.audioDestination && stream.getAudioTracks().length > 0) {
       this.screenAudioSource = this.audioCtx.createMediaStreamSource(stream)
       this.screenAudioSource.connect(this.audioDestination)
+      if (this.outboundAudioDestination) {
+        this.screenAudioSource.connect(this.outboundAudioDestination)
+      }
     }
   }
 
@@ -381,6 +476,9 @@ export class MeetingMediaController {
         this.micGain.gain.value = 1
         this.micSource.connect(this.micGain)
         this.micGain.connect(this.audioDestination)
+        if (this.outboundAudioDestination) {
+          this.micGain.connect(this.outboundAudioDestination)
+        }
         if (this.analyser) {
           this.micGain.connect(this.analyser)
         }

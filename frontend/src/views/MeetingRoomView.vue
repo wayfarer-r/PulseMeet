@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -10,10 +10,15 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   Crown,
   FileText,
   Film,
   FolderCheck,
+  Hand,
+  Link2,
+  Lock,
+  MessageSquare,
   Mic,
   MicOff,
   Monitor,
@@ -21,8 +26,13 @@ import {
   NotebookPen,
   Play,
   Radio,
+  Send,
+  ShieldCheck,
   Square,
-  UploadCloud
+  UploadCloud,
+  UserMinus,
+  Users,
+  Volume2
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -31,6 +41,20 @@ import {
   uploadMeetingRecordingApi,
   type MeetingItem
 } from '@/api/meeting'
+import {
+  closeMeetingRoomApi,
+  grantParticipantPublishApi,
+  kickParticipantApi,
+  muteParticipantApi,
+  openMeetingRoomApi,
+  type MeetingRoomSession
+} from '@/api/meetingRoom'
+import {
+  LiveMeetingClient,
+  type ChatMessageItem,
+  type RemoteCameraTile,
+  type RoomParticipantItem
+} from '@/utils/liveMeetingClient'
 import { MeetingMediaController } from '@/utils/meetingRecorder'
 import {
   MicTester,
@@ -43,7 +67,7 @@ import TranscribeProgressCard from '@/components/TranscribeProgressCard.vue'
 const router = useRouter()
 const authStore = useAuthStore()
 
-// 会议室四阶段：setup（会前准备）| recording（会中录制）| processing（上传归档）| done（完成分流）
+// 会议室四阶段：setup（会前准备）| recording（会中录制与实时会议）| processing（上传归档）| done（完成分流）
 const phase = ref<'setup' | 'recording' | 'processing' | 'done'>('setup')
 
 const maxDurationSec = computed(() => authStore.user?.maxMeetingDurationSec ?? 180)
@@ -54,7 +78,11 @@ const setupForm = reactive({
   durationSec: 180,
   enableScreen: true,
   enableCamera: true,
-  enableMic: true
+  enableMic: true,
+  enableOnlineRoom: true,
+  roomPassword: '',
+  allowParticipantMic: true,
+  allowParticipantCamera: true
 })
 
 const quickPresets = computed(() => {
@@ -76,7 +104,7 @@ const quickPresets = computed(() => {
 
 const lobbyWaveBars = [28, 52, 74, 42, 86, 60, 92, 48, 70, 36, 64, 30]
 
-// 会中实时状态
+// 会中录制状态
 const activeMeeting = ref<MeetingItem | null>(null)
 const savedMeeting = ref<MeetingItem | null>(null)
 const previewVideoRef = ref<HTMLVideoElement | null>(null)
@@ -91,6 +119,21 @@ const audioLevel = ref(0)
 const warningMessages = ref<string[]>([])
 const meetingNotes = ref('')
 const micDeviceLabel = ref('')
+
+// 在线多人实时会议状态
+const liveClient = ref<LiveMeetingClient | null>(null)
+const roomSession = ref<MeetingRoomSession | null>(null)
+const liveStatus = ref<'idle' | 'connecting' | 'active' | 'failed'>('idle')
+const participants = ref<RoomParticipantItem[]>([])
+const remoteCameraTiles = ref<RemoteCameraTile[]>([])
+const chatMessages = ref<ChatMessageItem[]>([])
+const chatDraft = ref('')
+const unreadChatCount = ref(0)
+const activeAsideTab = ref<'members' | 'chat' | 'notes'>('members')
+const audioBlocked = ref(false)
+const copiedInvite = ref(false)
+const inviteModalVisible = ref(false)
+const chatScrollRef = ref<HTMLDivElement | null>(null)
 
 // 会前麦克风检测与输入设备选择
 const micTester = ref<MicTester | null>(null)
@@ -114,6 +157,33 @@ const isCountdownWarning = computed(
   () => phase.value === 'recording' && remainingSec.value > 0 && remainingSec.value <= 30
 )
 
+const formattedMeetingCode = computed(() => {
+  const code = roomSession.value?.meetingCode || ''
+  return code.replace(/(\d{3})(?=\d)/g, '$1 ').trim()
+})
+
+const onlineCount = computed(() => Math.max(1, participants.value.length))
+const raisedHandCount = computed(() => participants.value.filter((p) => p.handRaised).length)
+
+watch(
+  () => chatMessages.value.length,
+  async () => {
+    await nextTick()
+    if (chatScrollRef.value) {
+      chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
+    }
+  }
+)
+
+function bindTileVideo(container: HTMLElement | null, el: HTMLVideoElement | null) {
+  if (!container || !el) return
+  if (el.parentElement !== container) {
+    container.innerHTML = ''
+    container.appendChild(el)
+  }
+  void el.play().catch(() => {})
+}
+
 function formatSeconds(total: number): string {
   const safe = Math.max(0, Math.floor(total))
   const h = Math.floor(safe / 3600)
@@ -121,6 +191,49 @@ function formatSeconds(total: number): string {
   const s = safe % 60
   const pad = (n: number) => String(n).padStart(2, '0')
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+}
+
+function formatChatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // fallback below
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function copyInviteUrl(useLocal = false) {
+  if (!roomSession.value) return
+  const target = useLocal ? roomSession.value.localInviteUrl : roomSession.value.inviteUrl
+  const ok = await copyTextSafe(target)
+  if (ok) {
+    copiedInvite.value = true
+    ElMessage.success(useLocal ? '本机测试链接已复制' : '参会邀请链接已复制到剪贴板')
+    setTimeout(() => {
+      copiedInvite.value = false
+    }, 2200)
+  } else {
+    ElMessage.info(`请手动复制参会链接：${target}`)
+  }
 }
 
 async function refreshMicDevices() {
@@ -174,6 +287,62 @@ async function handleMicDeviceChange() {
   stopMicTest()
   micTestError.value = ''
   await toggleMicTest()
+}
+
+async function startOnlineRoomSession(meetingId: number, controller: MeetingMediaController) {
+  liveStatus.value = 'connecting'
+  try {
+    const session = await openMeetingRoomApi(meetingId, {
+      password: setupForm.roomPassword.trim() || undefined,
+      allowParticipantMic: setupForm.allowParticipantMic,
+      allowParticipantCamera: setupForm.allowParticipantCamera
+    })
+    roomSession.value = session
+
+    const client = new LiveMeetingClient({
+      onParticipantsChanged: (list) => {
+        participants.value = list
+      },
+      onRemoteCameraTrackAdded: (tile) => {
+        remoteCameraTiles.value = [
+          ...remoteCameraTiles.value.filter((t) => t.trackSid !== tile.trackSid),
+          tile
+        ]
+      },
+      onRemoteCameraTrackRemoved: (sid) => {
+        remoteCameraTiles.value = remoteCameraTiles.value.filter((t) => t.trackSid !== sid)
+      },
+      onRemoteAudioSubscribed: (sid, mediaStreamTrack) => {
+        // 把远端参会者的声音混录进本地录像和 Whisper AI 纪要
+        controller.attachRemoteAudioTrack?.(sid, mediaStreamTrack)
+      },
+      onRemoteAudioUnsubscribed: (sid) => {
+        controller.detachRemoteAudioTrack?.(sid)
+      },
+      onChatMessage: (msg) => {
+        chatMessages.value.push(msg)
+        if (activeAsideTab.value !== 'chat') {
+          unreadChatCount.value += 1
+        }
+      },
+      onAudioPlaybackBlocked: (blocked) => {
+        audioBlocked.value = blocked
+      }
+    })
+
+    await client.connect(session.serverUrl, session.token)
+    const outboundStream = controller.getHostOutboundStream?.() ?? controller.getLiveStream?.()
+    if (outboundStream) {
+      await client.publishHostCompositeStream(outboundStream)
+    }
+    liveClient.value = client
+    liveStatus.value = 'active'
+  } catch {
+    liveStatus.value = 'failed'
+    warningMessages.value.push(
+      '在线实时会议连接未开启（请确认 tools/livekit/livekit-server.exe 已运行），当前已保持纯本地录制模式'
+    )
+  }
 }
 
 async function handleStartMeeting() {
@@ -245,7 +414,11 @@ async function handleStartMeeting() {
     }
 
     startCountdownLoop()
-    ElMessage.success('会议录制已开启')
+    ElMessage.success('会议已开启，正在进行同步录制')
+
+    if (setupForm.enableOnlineRoom) {
+      void startOnlineRoomSession(createdMeeting.id, controller)
+    }
   } catch (err: any) {
     controller.dispose()
     if (createdMeeting) {
@@ -317,10 +490,71 @@ async function handleToggleScreen() {
   }
 }
 
+async function handleMuteParticipant(p: RoomParticipantItem) {
+  if (!activeMeeting.value || !p.micTrackSid) return
+  try {
+    await muteParticipantApi(activeMeeting.value.id, p.identity, p.micTrackSid, true)
+    ElMessage.success(`已将 ${p.name} 静音`)
+  } catch (err: any) {
+    ElMessage.error(err?.message || '静音操作失败')
+  }
+}
+
+async function handleToggleParticipantSpeak(p: RoomParticipantItem) {
+  if (!activeMeeting.value) return
+  const nextAllow = !p.canPublishMic
+  try {
+    await grantParticipantPublishApi(
+      activeMeeting.value.id,
+      p.identity,
+      nextAllow,
+      setupForm.allowParticipantCamera
+    )
+    ElMessage.success(nextAllow ? `已允许 ${p.name} 开麦发言` : `已收回 ${p.name} 的开麦权限`)
+  } catch (err: any) {
+    ElMessage.error(err?.message || '调整参会者发言权限失败')
+  }
+}
+
+async function handleKickParticipant(p: RoomParticipantItem) {
+  if (!activeMeeting.value) return
+  try {
+    await ElMessageBox.confirm(`确认将「${p.name}」移出当前会议室吗？`, '移出参会者', {
+      type: 'warning',
+      confirmButtonText: '确认移出',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await kickParticipantApi(activeMeeting.value.id, p.identity)
+    ElMessage.success(`已将 ${p.name} 移出会议`)
+  } catch (err: any) {
+    ElMessage.error(err?.message || '移出参会者失败')
+  }
+}
+
+async function handleSendChat() {
+  if (!liveClient.value || !chatDraft.value.trim()) return
+  const msg = await liveClient.value.sendChat(chatDraft.value)
+  if (msg) {
+    chatMessages.value.push(msg)
+    chatDraft.value = ''
+  }
+}
+
+function switchAsideTab(tab: 'members' | 'chat' | 'notes') {
+  activeAsideTab.value = tab
+  if (tab === 'chat') {
+    unreadChatCount.value = 0
+  }
+}
+
 async function confirmManualFinish() {
   try {
     await ElMessageBox.confirm(
-      '确认结束当前会议录制吗？结束后将自动保存高清视频并启动智能纪要生成。',
+      '确认结束当前会议吗？结束后将解散在线会议室、保存高清视频并自动启动智能纪要生成。',
       '结束并保存会议',
       {
         type: 'info',
@@ -348,9 +582,26 @@ async function finishAndSaveMeeting() {
   const recordedSeconds = actualElapsed
   phase.value = 'processing'
   uploadPercent.value = 0
-  processingHint.value = '正在封装本地录制流...'
+  processingHint.value = '正在结束在线会议并封装录制流...'
 
   try {
+    // 1. 先结束在线会议室并断开 LiveKit（绝不阻断本地保存与转码）
+    if (liveClient.value || roomSession.value) {
+      try {
+        await closeMeetingRoomApi(meetingId)
+      } catch {
+        // ignore
+      }
+      await liveClient.value?.disconnect().catch(() => {})
+      liveClient.value = null
+      roomSession.value = null
+      remoteCameraTiles.value = []
+      participants.value = []
+      liveStatus.value = 'idle'
+    }
+
+    // 2. 再停止本地录制器并生成 WebM 文件（stopAndBuildBlob 内部会 dispose() 音视频轨）
+    processingHint.value = '正在封装本地录制流...'
     const blob = await mediaController.value.stopAndBuildBlob()
     mediaController.value = null
     if (previewVideoRef.value) {
@@ -381,6 +632,12 @@ async function finishAndSaveMeeting() {
 function resetToNewMeeting() {
   activeMeeting.value = null
   savedMeeting.value = null
+  roomSession.value = null
+  liveStatus.value = 'idle'
+  participants.value = []
+  remoteCameraTiles.value = []
+  chatMessages.value = []
+  unreadChatCount.value = 0
   meetingNotes.value = ''
   warningMessages.value = []
   micDeviceLabel.value = ''
@@ -434,21 +691,21 @@ onBeforeUnmount(() => {
   }
   stopCountdownLoop()
   stopMicTest()
+  void liveClient.value?.disconnect()
   mediaController.value?.dispose()
   authStore.setRecordingState(false)
 })
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto space-y-5">
-    <!-- ==================== 状态 1：会前准备与设备预览大厅（对应图 02） ==================== -->
+  <div class="max-w-7xl mx-auto space-y-5">
+    <!-- ==================== 状态 1：会前准备与设备预览大厅 ==================== -->
     <template v-if="phase === 'setup'">
-      <!-- 头部说明与配额胶囊 -->
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-slate-900">实时会议室</h1>
           <p class="text-sm text-slate-500 mt-1">
-            自由组合屏幕共享、人像画中画与麦克风拾音，会后自动完成高清视频归档与智能纪要生成。
+            发起多人实时协作会议：自动生成参会链接，支持全员语音互动、聊天举手与会后 AI 纪要。
           </p>
         </div>
 
@@ -466,7 +723,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 左右双栏会前候场布局 -->
       <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <!-- 左栏：16:9 画面布局预览舞台 + 采集源开关组 -->
         <div class="lg:col-span-7 pm-glass-card pm-glass-static p-5 flex flex-col justify-between gap-4">
@@ -474,7 +730,6 @@ onBeforeUnmount(() => {
             class="relative aspect-video w-full rounded-2xl overflow-hidden border border-slate-800/80 flex flex-col justify-between p-4 select-none"
             style="background: radial-gradient(circle at 25% 20%, #1e3a5f 0%, #0f172a 70%)"
           >
-            <!-- 顶部已选采集通道状态胶囊 -->
             <div class="flex flex-wrap items-center justify-between gap-2 z-10">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span
@@ -498,7 +753,6 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <!-- 中央视觉示意舞台 -->
             <div class="my-auto flex flex-col items-center justify-center text-center space-y-2.5 z-10 px-4">
               <div class="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md text-sky-300 flex items-center justify-center">
                 <Monitor v-if="setupForm.enableScreen" class="w-6 h-6" aria-hidden="true" />
@@ -508,16 +762,15 @@ onBeforeUnmount(() => {
               <div class="text-sm font-semibold text-white">
                 {{
                   setupForm.enableScreen
-                    ? '主画面将采集您选择的桌面、应用窗口或标签页'
-                    : '仅人像或语音会议录制模式'
+                    ? '主画面将实时共享并录制您选择的桌面、应用窗口或标签页'
+                    : '仅人像或语音在线会议模式'
                 }}
               </div>
               <p class="text-xs text-slate-300/80 max-w-sm">
-                点击右侧「开始录制会议」后，在浏览器授权弹窗选择需要共享的画面即可开始录制
+                发起后自动生成 9 位会议号与分享链接，同一局域网参会者免登录即可实时加入互动
               </p>
             </div>
 
-            <!-- 底部音浪指示 & 右下角摄像头画中画示意窗 -->
             <div class="flex items-end justify-between gap-3 z-10">
               <div class="flex items-center gap-1 h-7 px-3 py-1 rounded-full bg-slate-900/65 border border-white/10">
                 <span
@@ -539,7 +792,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- 底部三项硬件采集源卡片开关 -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               type="button"
@@ -605,7 +857,6 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <!-- 会前麦克风检测：独立试音 + 输入设备选择，提前确认说话有声音 -->
           <div class="pm-glass-tile pm-glass-static p-3.5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
@@ -670,16 +921,15 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 右栏：会议参数配置与一键开启卡 -->
-        <div class="lg:col-span-5 pm-glass-card pm-glass-static p-6 flex flex-col justify-between gap-6">
-          <div class="space-y-5">
+        <!-- 右栏：会议参数配置 + 在线共享会议选项 -->
+        <div class="lg:col-span-5 pm-glass-card pm-glass-static p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
             <div>
-              <h2 class="text-base font-bold text-slate-900">会议信息与时长设置</h2>
-              <p class="text-xs text-slate-500 mt-0.5">倒计时结束前 30 秒将自动发出提醒，归零后自动保存归档</p>
+              <h2 class="text-base font-bold text-slate-900">会议信息与参会设置</h2>
+              <p class="text-xs text-slate-500 mt-0.5">倒计时归零自动散会并保存录像与智能纪要</p>
             </div>
 
-            <!-- 会议主题 -->
-            <div class="space-y-2">
+            <div class="space-y-1.5">
               <label for="meeting-title-input" class="block text-xs font-semibold text-slate-700">
                 会议主题
               </label>
@@ -693,10 +943,9 @@ onBeforeUnmount(() => {
               />
             </div>
 
-            <!-- 倒计时时长快捷胶囊与滑块 -->
-            <div class="space-y-3">
+            <div class="space-y-2.5">
               <div class="flex items-center justify-between">
-                <label class="text-xs font-semibold text-slate-700">计划录制时长</label>
+                <label class="text-xs font-semibold text-slate-700">计划会议时长</label>
                 <span class="text-xs font-semibold text-sky-700 tabular-nums">
                   {{ formatSeconds(setupForm.durationSec) }} / 上限 {{ maxDurationMin }} 分钟
                 </span>
@@ -741,65 +990,135 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+
+            <!-- 腾讯会议式在线参会链接配置卡 -->
+            <div class="pm-glass-tile pm-glass-static p-3.5 space-y-3 !bg-sky-50/45 !border-sky-200/70">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
+                    <Link2 class="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <div class="text-xs font-bold text-slate-900">生成在线参会链接</div>
+                    <div class="text-[11px] text-slate-500">他人打开链接即可实时看屏幕、语音与聊天互动</div>
+                  </div>
+                </div>
+                <el-switch v-model="setupForm.enableOnlineRoom" size="small" />
+              </div>
+
+              <div v-if="setupForm.enableOnlineRoom" class="space-y-2.5 pt-2 border-t border-sky-200/60">
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <label class="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-white/80 border border-slate-200/80 cursor-pointer">
+                    <span class="text-slate-700 font-medium">允许成员开麦</span>
+                    <el-switch v-model="setupForm.allowParticipantMic" size="small" />
+                  </label>
+                  <label class="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-white/80 border border-slate-200/80 cursor-pointer">
+                    <span class="text-slate-700 font-medium">允许开摄像头</span>
+                    <el-switch v-model="setupForm.allowParticipantCamera" size="small" />
+                  </label>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <Lock class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <input
+                    v-model="setupForm.roomPassword"
+                    type="password"
+                    maxlength="32"
+                    placeholder="可选入会密码（留空则免密直接加入）"
+                    class="flex-1 text-xs rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700 outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="space-y-3 pt-4 border-t border-slate-100">
+          <div class="space-y-2.5 pt-3 border-t border-slate-100">
             <button
               type="button"
+              aria-label="开始录制会议"
               class="w-full pm-btn-gradient py-3 px-6 rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               :disabled="starting"
               @click="handleStartMeeting"
             >
               <Play class="w-4 h-4 fill-current" aria-hidden="true" />
-              <span>{{ starting ? '正在初始化音视频设备...' : '开始录制会议' }}</span>
+              <span>{{ starting ? '正在开启会议与音视频设备...' : (setupForm.enableOnlineRoom ? '发起在线会议并录制' : '开始录制会议') }}</span>
             </button>
             <p class="text-[11px] text-slate-400 text-center">
-              如需同时录制网页或演示视频声音，请在系统共享窗口勾选“同时共享音频”
+              如需同时录制演示视频或系统声音，请在共享窗口勾选“同时共享音频”
             </p>
           </div>
         </div>
       </section>
     </template>
 
-    <!-- ==================== 状态 2：会中沉浸式录制舞台（对应图 03 & 图 04 弹窗） ==================== -->
+    <!-- ==================== 状态 2：腾讯会议风沉浸式会中舞台 ==================== -->
     <template v-else-if="phase === 'recording'">
-      <!-- 顶部精炼会议计时与倒计时警示栏 -->
-      <section class="pm-glass-card pm-glass-static px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- 顶部腾讯会议信息栏 -->
+      <section class="rounded-2xl bg-[#171c26] text-white px-4 sm:px-5 py-3 border border-slate-800 shadow-lg flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200/80 tabular-nums">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/35 tabular-nums">
             <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             REC {{ formatSeconds(elapsedSec) }} · 录制中
           </span>
 
-          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate max-w-md">
+          <span
+            v-if="liveStatus === 'active'"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-medium border border-emerald-500/30"
+          >
+            <ShieldCheck class="w-3.5 h-3.5" aria-hidden="true" />
+            <span>会议号 {{ formattedMeetingCode }}</span>
+          </span>
+
+          <h1 class="text-sm sm:text-base font-bold text-white truncate max-w-xs sm:max-w-md">
             {{ activeMeeting?.title }}
           </h1>
 
           <span
             v-if="screenActive"
-            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/80"
+            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30"
           >
             <Monitor class="w-3.5 h-3.5" aria-hidden="true" />
             屏幕共享中
           </span>
         </div>
 
-        <!-- 动态倒计时胶囊（≤30s 自动切换红底脉冲警示态） -->
-        <div
-          class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-bold tabular-nums border transition-colors"
-          :class="
-            isCountdownWarning
-              ? 'bg-rose-600 text-white border-rose-500 animate-pulse shadow-md'
-              : 'bg-slate-50 text-slate-900 border-slate-200/90'
-          "
-        >
-          <AlertTriangle v-if="isCountdownWarning" class="w-4 h-4" aria-hidden="true" />
-          <Clock v-else class="w-4 h-4 text-sky-600" aria-hidden="true" />
-          <span>倒计时 {{ formatSeconds(remainingSec) }}</span>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            v-if="roomSession"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer transition-colors"
+            @click="copyInviteUrl(false)"
+          >
+            <Check v-if="copiedInvite" class="w-3.5 h-3.5" />
+            <Copy v-else class="w-3.5 h-3.5" />
+            <span>{{ copiedInvite ? '链接已复制' : '复制参会链接' }}</span>
+          </button>
+
+          <span
+            v-if="liveStatus === 'active'"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/8 text-xs text-slate-200 border border-white/10"
+          >
+            <Users class="w-3.5 h-3.5 text-sky-400" />
+            <span class="tabular-nums">{{ onlineCount }} 人在线</span>
+          </span>
+
+          <!-- 动态倒计时胶囊（≤30s 自动切换红底脉冲警示态） -->
+          <div
+            class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold tabular-nums border transition-colors"
+            :class="
+              isCountdownWarning
+                ? 'bg-rose-600 text-white border-rose-500 animate-pulse shadow-md'
+                : 'bg-white/10 text-slate-100 border-white/15'
+            "
+          >
+            <AlertTriangle v-if="isCountdownWarning" class="w-4 h-4" aria-hidden="true" />
+            <Clock v-else class="w-4 h-4 text-sky-400" aria-hidden="true" />
+            <span>倒计时 {{ formatSeconds(remainingSec) }}</span>
+          </div>
         </div>
       </section>
 
-      <!-- 硬件降级温和提醒条 -->
+      <!-- 硬件降级 / 声音解锁提醒条 -->
       <div
         v-for="(warn, idx) in warningMessages"
         :key="idx"
@@ -809,11 +1128,26 @@ onBeforeUnmount(() => {
         <span>{{ warn }}</span>
       </div>
 
-      <!-- 主录制画布 + 右侧纯净监测与速记栏 -->
+      <div
+        v-if="audioBlocked"
+        class="px-4 py-2.5 rounded-xl bg-sky-600 text-white text-xs flex items-center justify-between gap-3"
+      >
+        <span>浏览器拦截了参会人语音自动播放，请点击右侧按钮开启会议声音</span>
+        <button
+          type="button"
+          class="px-3 py-1 rounded-lg bg-white text-sky-700 font-semibold cursor-pointer inline-flex items-center gap-1"
+          @click="liveClient?.unlockAudioPlayback()"
+        >
+          <Volume2 class="w-3.5 h-3.5" />
+          <span>开启声音</span>
+        </button>
+      </div>
+
+      <!-- 主录制画布（深黑腾讯会议风格） + 右侧会控与监测栏 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <!-- 左侧 16:9 纯净画布与底部悬浮控制坞 -->
-        <div class="lg:col-span-8 pm-glass-card pm-glass-static p-4 flex flex-col justify-between gap-3.5">
-          <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video shadow-inner">
+        <!-- 左侧 16:9 共享画布 + 参会人摄像头栏 + 底部腾讯会议控制坞 -->
+        <div class="lg:col-span-8 rounded-2xl bg-[#10141c] border border-slate-800 p-4 flex flex-col justify-between gap-3.5 shadow-xl">
+          <div class="relative rounded-2xl overflow-hidden bg-[#06080c] aspect-video shadow-inner border border-white/10">
             <video
               ref="previewVideoRef"
               autoplay
@@ -823,76 +1157,121 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <!-- 底部居中悬浮控制坞 -->
+          <!-- 参会人摄像头小窗条（有人开摄像头时自动展示） -->
+          <div
+            v-if="remoteCameraTiles.length > 0"
+            class="h-24 flex items-center gap-2.5 overflow-x-auto"
+          >
+            <div
+              v-for="tile in remoteCameraTiles"
+              :key="tile.trackSid"
+              class="relative w-40 h-full rounded-xl overflow-hidden bg-slate-900 border border-white/15 shrink-0"
+            >
+              <div :ref="(el) => bindTileVideo(el as HTMLElement, tile.element)" class="w-full h-full" />
+              <div class="absolute bottom-1 left-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-[10px] text-white truncate">
+                {{ tile.name }}
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部腾讯会议风悬浮控制坞（图标上方 + 中文短标签下方） -->
           <div class="flex justify-center">
-            <div class="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/95 text-white shadow-lg border border-slate-800">
+            <div class="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-4 py-2 rounded-2xl bg-[#171c26] text-white shadow-lg border border-white/10">
               <button
                 type="button"
-                class="w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-                :class="micActive ? 'bg-white/12 text-white hover:bg-white/20' : 'bg-rose-500/25 text-rose-300 hover:bg-rose-500/35'"
+                class="px-3 py-1.5 rounded-xl flex flex-col items-center gap-1 transition-colors cursor-pointer min-w-[60px]"
+                :class="micActive ? 'hover:bg-white/10 text-white' : 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'"
                 :title="micActive ? '静音麦克风' : '取消静音'"
                 :aria-label="micActive ? '静音麦克风' : '取消静音'"
                 @click="handleToggleMic"
               >
-                <Mic v-if="micActive" class="w-4 h-4" />
-                <MicOff v-else class="w-4 h-4" />
+                <Mic v-if="micActive" class="w-4 h-4 text-emerald-400" />
+                <MicOff v-else class="w-4 h-4 text-rose-400" />
+                <span class="text-[11px]">{{ micActive ? '静音' : '取消静音' }}</span>
               </button>
 
               <button
                 type="button"
-                class="w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-                :class="cameraActive ? 'bg-white/12 text-white hover:bg-white/20' : 'bg-white/5 text-slate-400 hover:bg-white/12'"
+                class="px-3 py-1.5 rounded-xl flex flex-col items-center gap-1 transition-colors cursor-pointer min-w-[60px]"
+                :class="cameraActive ? 'hover:bg-white/10 text-white' : 'text-slate-400 hover:bg-white/10'"
                 :title="cameraActive ? '关闭摄像头画中画' : '开启摄像头画中画'"
                 :aria-label="cameraActive ? '关闭摄像头画中画' : '开启摄像头画中画'"
                 @click="handleToggleCamera"
               >
-                <Camera v-if="cameraActive" class="w-4 h-4" />
+                <Camera v-if="cameraActive" class="w-4 h-4 text-sky-400" />
                 <CameraOff v-else class="w-4 h-4" />
+                <span class="text-[11px]">{{ cameraActive ? '关闭视频' : '开启视频' }}</span>
               </button>
 
               <button
                 type="button"
-                class="w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-                :class="screenActive ? 'bg-sky-500 text-white hover:bg-sky-600' : 'bg-white/10 text-slate-300 hover:bg-white/20'"
+                class="px-3 py-1.5 rounded-xl flex flex-col items-center gap-1 transition-colors cursor-pointer min-w-[64px]"
+                :class="screenActive ? 'bg-sky-600/25 text-sky-300 hover:bg-sky-600/35' : 'text-slate-300 hover:bg-white/10'"
                 :title="screenActive ? '停止屏幕共享' : '开启屏幕共享'"
                 :aria-label="screenActive ? '停止屏幕共享' : '开启屏幕共享'"
                 @click="handleToggleScreen"
               >
-                <Monitor v-if="screenActive" class="w-4 h-4" />
+                <Monitor v-if="screenActive" class="w-4 h-4 text-sky-400" />
                 <MonitorOff v-else class="w-4 h-4" />
+                <span class="text-[11px]">{{ screenActive ? '停止共享' : '共享屏幕' }}</span>
               </button>
 
-              <div class="w-px h-5 bg-slate-700 mx-1" aria-hidden="true" />
+              <button
+                v-if="roomSession"
+                type="button"
+                class="px-3 py-1.5 rounded-xl flex flex-col items-center gap-1 hover:bg-white/10 text-slate-200 transition-colors cursor-pointer min-w-[60px]"
+                @click="inviteModalVisible = true"
+              >
+                <Link2 class="w-4 h-4 text-sky-400" />
+                <span class="text-[11px]">邀请参会</span>
+              </button>
+
+              <button
+                type="button"
+                class="relative px-3 py-1.5 rounded-xl flex flex-col items-center gap-1 hover:bg-white/10 text-slate-200 transition-colors cursor-pointer min-w-[60px]"
+                :class="activeAsideTab === 'chat' ? 'bg-white/10' : ''"
+                @click="switchAsideTab('chat')"
+              >
+                <MessageSquare class="w-4 h-4" />
+                <span class="text-[11px]">聊天</span>
+                <span
+                  v-if="unreadChatCount > 0"
+                  class="absolute top-1 right-2 px-1 rounded-full text-[10px] bg-rose-500 text-white"
+                >
+                  {{ unreadChatCount }}
+                </span>
+              </button>
+
+              <div class="w-px h-6 bg-slate-700 mx-1" aria-hidden="true" />
 
               <button
                 type="button"
                 aria-label="结束并保存"
-                class="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+                class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 @click="confirmManualFinish"
               >
                 <Square class="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                <span>结束并保存</span>
+                <span>结束会议</span>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- 右侧实时声纹电平与会中速记便签 -->
-        <aside class="lg:col-span-4 pm-glass-card pm-glass-static p-5 flex flex-col justify-between gap-5">
-          <div class="space-y-4">
-            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Radio class="w-4 h-4 text-sky-600" aria-hidden="true" />
-              <span>实时音视频监测</span>
-            </h2>
+        <!-- 右侧固定监测面板 + 参会成员/聊天/速记标签页 -->
+        <aside class="lg:col-span-4 pm-glass-card pm-glass-static p-4 flex flex-col gap-4">
+          <!-- 始终挂载的音视频采集与电平监测卡 -->
+          <div class="space-y-3 pb-3 border-b border-slate-200/80">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <Radio class="w-4 h-4 text-sky-600" aria-hidden="true" />
+                <span>实时音视频监测</span>
+              </h2>
+              <span class="text-[11px] font-semibold" :class="micActive ? 'text-emerald-700' : 'text-rose-600'">
+                {{ micActive ? '拾音中' : '已静音' }}
+              </span>
+            </div>
 
-            <!-- 实时音频电平条 -->
-            <div class="pm-glass-tile pm-glass-static p-3.5 space-y-2">
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-slate-600 font-medium">麦克风输入电平</span>
-                <span class="font-semibold" :class="micActive ? 'text-emerald-700' : 'text-rose-600'">
-                  {{ micActive ? '拾音中' : '已静音' }}
-                </span>
-              </div>
+            <div class="pm-glass-tile pm-glass-static p-3 space-y-2">
               <div class="h-2 rounded-full bg-slate-200/80 overflow-hidden">
                 <div
                   class="h-full rounded-full transition-all duration-100"
@@ -900,39 +1279,295 @@ onBeforeUnmount(() => {
                   :style="{ width: `${audioLevel}%` }"
                 />
               </div>
-              <div class="text-[11px] text-slate-400 truncate">
+              <div class="text-[11px] text-slate-500 truncate">
                 {{ micDeviceLabel ? `输入设备：${micDeviceLabel}` : (micActive ? '输入设备：系统默认麦克风' : '未获取到麦克风输入设备') }}
               </div>
             </div>
 
-            <!-- 简洁通道状态表 -->
-            <div class="grid grid-cols-2 gap-2.5 text-xs">
-              <div class="pm-glass-tile pm-glass-static px-3 py-2.5">
-                <div class="text-slate-400">屏幕画面</div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="pm-glass-tile pm-glass-static px-3 py-2">
+                <div class="text-slate-400 text-[11px]">屏幕画面</div>
                 <div class="font-semibold text-slate-800 mt-0.5">{{ screenActive ? '共享中' : '未开启' }}</div>
               </div>
-              <div class="pm-glass-tile pm-glass-static px-3 py-2.5">
-                <div class="text-slate-400">人像画中画</div>
+              <div class="pm-glass-tile pm-glass-static px-3 py-2">
+                <div class="text-slate-400 text-[11px]">人像画中画</div>
                 <div class="font-semibold text-slate-800 mt-0.5">{{ cameraActive ? '右下角叠加' : '已降级/关闭' }}</div>
               </div>
             </div>
+          </div>
 
-            <!-- 会中速记便签 -->
-            <div class="space-y-2 pt-1">
-              <label for="live-notes" class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <NotebookPen class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
-                <span>会中速记便签</span>
-              </label>
-              <el-input
-                id="live-notes"
-                v-model="meetingNotes"
-                type="textarea"
-                :rows="7"
-                placeholder="随时记录关键讨论结论或行动项，会后系统将自动生成完整结构化纪要..."
+          <!-- 三合一选项卡：参会成员 | 聊天 | 速记 -->
+          <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 text-xs font-semibold">
+            <button
+              type="button"
+              class="relative py-1.5 rounded-lg transition-colors cursor-pointer"
+              :class="activeAsideTab === 'members' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+              @click="switchAsideTab('members')"
+            >
+              <span>成员 ({{ onlineCount }})</span>
+              <span
+                v-if="raisedHandCount > 0"
+                class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle"
               />
+            </button>
+            <button
+              type="button"
+              class="relative py-1.5 rounded-lg transition-colors cursor-pointer"
+              :class="activeAsideTab === 'chat' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+              @click="switchAsideTab('chat')"
+            >
+              <span>聊天</span>
+              <span
+                v-if="unreadChatCount > 0"
+                class="ml-1 px-1 rounded-full text-[10px] bg-rose-500 text-white"
+              >
+                {{ unreadChatCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="py-1.5 rounded-lg transition-colors cursor-pointer"
+              :class="activeAsideTab === 'notes' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+              @click="switchAsideTab('notes')"
+            >
+              <span>速记</span>
+            </button>
+          </div>
+
+          <!-- Tab 1：参会成员 + 邀请链接卡片 -->
+          <div v-if="activeAsideTab === 'members'" class="flex-1 flex flex-col gap-3 min-h-[260px]">
+            <div v-if="roomSession" class="rounded-xl bg-sky-50 border border-sky-200/80 p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-sky-900">会议号：{{ formattedMeetingCode }}</span>
+                <button
+                  type="button"
+                  class="text-sky-700 font-semibold hover:underline cursor-pointer"
+                  @click="inviteModalVisible = true"
+                >
+                  查看详情
+                </button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input
+                  :value="roomSession.inviteUrl"
+                  readonly
+                  class="flex-1 text-[11px] font-mono bg-white border border-sky-200 rounded-lg px-2 py-1 text-slate-700 outline-none"
+                />
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                  @click="copyInviteUrl(false)"
+                >
+                  复制
+                </button>
+              </div>
+            </div>
+
+            <div v-else-if="liveStatus === 'connecting'" class="text-xs text-slate-500 text-center py-4">
+              正在创建在线会议房间与邀请链接...
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2 max-h-64 pr-0.5">
+              <div
+                v-if="participants.length === 0"
+                class="text-xs text-slate-400 text-center py-6"
+              >
+                等待其他参会者通过链接加入...
+              </div>
+              <div
+                v-for="p in participants"
+                :key="p.identity"
+                class="px-3 py-2 rounded-xl border bg-white flex items-center justify-between gap-2"
+                :class="p.isSpeaking ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200/80'"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+                    :class="p.isHost ? 'bg-sky-600' : 'bg-slate-600'"
+                  >
+                    {{ p.name.slice(0, 1) }}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1 text-xs font-semibold text-slate-800">
+                      <span class="truncate">{{ p.name }}</span>
+                      <span v-if="p.isHost" class="px-1 py-0.2 rounded text-[10px] bg-sky-100 text-sky-700 shrink-0">主持人</span>
+                      <Hand v-if="p.handRaised" class="w-3.5 h-3.5 text-amber-500 animate-bounce shrink-0" title="举手示意" />
+                    </div>
+                    <div class="text-[10px] text-slate-400">
+                      {{ p.micEnabled ? '麦克风已开' : '已静音' }}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 主持人对参会者的会控按钮 -->
+                <div v-if="!p.isHost" class="flex items-center gap-1 shrink-0">
+                  <button
+                    v-if="p.micEnabled && p.micTrackSid"
+                    type="button"
+                    class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="静音该参会者"
+                    @click="handleMuteParticipant(p)"
+                  >
+                    <MicOff class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer border"
+                    :class="
+                      p.canPublishMic
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-emerald-50 hover:text-emerald-700'
+                    "
+                    @click="handleToggleParticipantSpeak(p)"
+                  >
+                    {{ p.canPublishMic ? '禁麦' : '准许发言' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="移出会议室"
+                    @click="handleKickParticipant(p)"
+                  >
+                    <UserMinus class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
+
+          <!-- Tab 2：实时文字聊天 -->
+          <div v-else-if="activeAsideTab === 'chat'" class="flex-1 flex flex-col justify-between gap-2 min-h-[260px]">
+            <div ref="chatScrollRef" class="flex-1 overflow-y-auto space-y-2.5 max-h-64 pr-1">
+              <div v-if="chatMessages.length === 0" class="text-center text-xs text-slate-400 py-8">
+                暂无聊天消息，可与参会者实时文字互动
+              </div>
+              <div
+                v-for="msg in chatMessages"
+                :key="msg.id"
+                class="flex flex-col gap-0.5"
+                :class="msg.senderIdentity === roomSession?.identity ? 'items-end' : 'items-start'"
+              >
+                <div class="text-[10px] text-slate-400 flex items-center gap-1">
+                  <span>{{ msg.senderName }}</span>
+                  <span>{{ formatChatTime(msg.timestamp) }}</span>
+                </div>
+                <div
+                  class="max-w-[85%] px-3 py-1.5 rounded-xl text-xs break-words whitespace-pre-wrap"
+                  :class="
+                    msg.senderIdentity === roomSession?.identity
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-slate-100 text-slate-800'
+                  "
+                >
+                  {{ msg.text }}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              <input
+                v-model="chatDraft"
+                type="text"
+                maxlength="500"
+                placeholder="发送实时消息给所有人..."
+                class="flex-1 text-xs rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-400"
+                @keyup.enter="handleSendChat"
+              />
+              <button
+                type="button"
+                class="w-8 h-8 rounded-xl bg-sky-600 hover:bg-sky-700 text-white flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                :disabled="!chatDraft.trim() || liveStatus !== 'active'"
+                @click="handleSendChat"
+              >
+                <Send class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Tab 3：会中速记便签 -->
+          <div v-else class="flex-1 space-y-2 min-h-[260px]">
+            <label for="live-notes" class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+              <NotebookPen class="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+              <span>会中速记便签</span>
+            </label>
+            <el-input
+              id="live-notes"
+              v-model="meetingNotes"
+              type="textarea"
+              :rows="9"
+              placeholder="随时记录关键讨论结论或行动项，会后系统将自动生成完整结构化纪要..."
+            />
+          </div>
         </aside>
+      </div>
+
+      <!-- 腾讯会议风“邀请参会”弹窗 -->
+      <div
+        v-if="inviteModalVisible && roomSession"
+        class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        @click.self="inviteModalVisible = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4 text-sm">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-base font-bold text-slate-900">邀请他人加入会议</h3>
+            <button
+              type="button"
+              class="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+              @click="inviteModalVisible = false"
+            >
+              关闭
+            </button>
+          </div>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+            <div class="text-xs text-slate-500">会议主题</div>
+            <div class="font-bold text-slate-900">{{ roomSession.title }}</div>
+            <div class="pt-2 flex items-center justify-between border-t border-slate-200/70">
+              <span class="text-xs text-slate-500">9 位会议号</span>
+              <span class="font-mono font-bold text-lg text-sky-700 tracking-wider">{{ formattedMeetingCode }}</span>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold text-slate-700">局域网参会链接（发给同一 Wi-Fi / 热点下的其他人）</div>
+            <div class="flex items-center gap-2">
+              <input
+                :value="roomSession.inviteUrl"
+                readonly
+                class="flex-1 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 outline-none"
+              />
+              <button
+                type="button"
+                class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer shrink-0"
+                @click="copyInviteUrl(false)"
+              >
+                复制链接
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold text-slate-500">本机调试链接（同一台电脑开无痕窗口测试用）</div>
+            <div class="flex items-center gap-2">
+              <input
+                :value="roomSession.localInviteUrl"
+                readonly
+                class="flex-1 text-[11px] font-mono rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-600 outline-none"
+              />
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer shrink-0"
+                @click="copyInviteUrl(true)"
+              >
+                复制
+              </button>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            说明：参会者无需注册登录即可打开链接观看画面并语音聊天；如需让局域网其他电脑用 HTTP 链接开麦，请在其 Chrome 地址栏启用 insecure origin 例外或运行 tools/start-lan-https.ps1。
+          </p>
+        </div>
       </div>
     </template>
 
@@ -951,10 +1586,9 @@ onBeforeUnmount(() => {
       </section>
     </template>
 
-    <!-- ==================== 状态 4：会后归档完成与三向分流（对应图 05） ==================== -->
+    <!-- ==================== 状态 4：会后归档完成与三向分流 ==================== -->
     <template v-else>
       <section class="pm-glass-card pm-glass-static p-7 md:p-9 max-w-2xl mx-auto space-y-6">
-        <!-- 顶部完成标题与三步水平流水线 -->
         <div class="text-center space-y-3">
           <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200/70 flex items-center justify-center mx-auto">
             <CheckCircle2 class="w-8 h-8" aria-hidden="true" />
@@ -962,12 +1596,11 @@ onBeforeUnmount(() => {
           <div class="space-y-1">
             <h2 class="text-2xl font-bold text-slate-900">会议录制已完成归档</h2>
             <p class="text-sm text-slate-500">
-              《{{ savedMeeting?.title }}》高清回放视频与标准音频已安全保存，智能纪要正在后台同步生成。
+              《{{ savedMeeting?.title }}》高清回放视频与全员语音音频已安全保存，智能纪要正在后台同步生成。
             </p>
           </div>
         </div>
 
-        <!-- 三步水平完成状态指示条 -->
         <div class="grid grid-cols-3 gap-2.5 text-xs">
           <div class="pm-glass-tile pm-glass-static px-3 py-2.5 flex items-center gap-2 !bg-emerald-50/70 !border-emerald-200/80">
             <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
@@ -989,10 +1622,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 实时 AI 纪要转写进度卡片 -->
         <TranscribeProgressCard v-if="savedMeeting" :meeting-id="savedMeeting.id" />
 
-        <!-- 折叠式归档文件详情（默认收纳，不抢占主视觉） -->
         <details class="pm-glass-tile pm-glass-static px-4 py-2.5 text-xs text-slate-600 group">
           <summary class="flex items-center justify-between cursor-pointer font-medium text-slate-600 select-none">
             <span class="inline-flex items-center gap-1.5">
@@ -1007,7 +1638,6 @@ onBeforeUnmount(() => {
           </div>
         </details>
 
-        <!-- 三向分流操作按键 -->
         <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
           <button
             type="button"

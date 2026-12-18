@@ -16,6 +16,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '账号登录与注册', public: true }
   },
   {
+    path: '/join/:code',
+    name: 'join-meeting',
+    component: () => import('@/views/JoinMeetingView.vue'),
+    meta: { title: '加入在线会议', public: true }
+  },
+  {
     path: '/',
     component: AppShell,
     redirect: '/dashboard',

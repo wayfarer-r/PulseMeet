@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   ArrowRight,
   Clock,
   Crown,
   FileText,
   Film,
+  LogIn,
   Play,
   RefreshCw,
   Search,
@@ -25,6 +27,8 @@ const loading = ref(false)
 const recentMeetings = ref<MeetingItem[]>([])
 const quickSearch = ref('')
 const errorText = ref('')
+const joinDialogVisible = ref(false)
+const joinMeetingCode = ref('')
 
 const greetingName = computed(() => authStore.user?.memberName || '用户')
 const archivedCount = computed(() => recentMeetings.value.filter((m) => m.hasVideo).length)
@@ -69,6 +73,16 @@ async function loadDashboard() {
 function goQuickSearch() {
   const q = quickSearch.value.trim()
   router.push({ path: '/minutes', query: q ? { keyword: q } : {} })
+}
+
+function handleJoinByCode() {
+  const clean = joinMeetingCode.value.replace(/\s+/g, '').trim()
+  if (!clean) {
+    ElMessage.warning('请输入 9 位会议号')
+    return
+  }
+  joinDialogVisible.value = false
+  router.push(`/join/${clean}`)
 }
 
 onMounted(loadDashboard)
@@ -175,6 +189,15 @@ onMounted(loadDashboard)
 
           <button
             type="button"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 flex items-center gap-2 transition-colors cursor-pointer"
+            @click="joinDialogVisible = true"
+          >
+            <LogIn class="w-4 h-4 text-sky-600" aria-hidden="true" />
+            <span>加入他人会议</span>
+          </button>
+
+          <button
+            type="button"
             class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-2 transition-colors cursor-pointer"
             @click="router.push('/recordings')"
           >
@@ -189,6 +212,41 @@ onMounted(loadDashboard)
           >
             <Crown class="w-4 h-4 text-teal-600" aria-hidden="true" />
             <span>会员与权益</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 输入会议号加入他人会议弹窗 -->
+      <div
+        v-if="joinDialogVisible"
+        class="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+        @click.self="joinDialogVisible = false"
+      >
+        <div class="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">输入会议号加入会议</h3>
+            <button
+              type="button"
+              class="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
+              @click="joinDialogVisible = false"
+            >
+              关闭
+            </button>
+          </div>
+          <input
+            v-model="joinMeetingCode"
+            type="text"
+            maxlength="16"
+            placeholder="请输入 9 位数字会议号，如 839201475"
+            class="w-full text-sm font-mono rounded-xl border border-slate-200 px-3.5 py-2.5 outline-none focus:border-sky-500"
+            @keyup.enter="handleJoinByCode"
+          />
+          <button
+            type="button"
+            class="w-full pm-btn-gradient py-2.5 rounded-xl text-sm cursor-pointer"
+            @click="handleJoinByCode"
+          >
+            进入会议室
           </button>
         </div>
       </div>

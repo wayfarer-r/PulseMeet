@@ -26,10 +26,16 @@
         <hutool.version>5.8.32</hutool.version>
         <lombok.version>1.18.34</lombok.version>
         <build-helper.version>3.6.0</build-helper.version>
+        <livekit-server.version>0.17.1</livekit-server.version>
     </properties>
 
     <dependencies>
         <!-- 被测系统运行期同构依赖（仅在独立测试工程本地 target 编译使用，不侵入 backend/pom.xml） -->
+        <dependency>
+            <groupId>io.livekit</groupId>
+            <artifactId>livekit-server</artifactId>
+            <version>${livekit-server.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

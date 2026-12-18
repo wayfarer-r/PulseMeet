@@ -2,6 +2,7 @@ package com.pulsemeet.engine.summary;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pulsemeet.common.OutboundHttpHelper;
 import com.pulsemeet.config.MeetingProperties;
 import com.pulsemeet.engine.whisper.TranscriptSegment;
 import lombok.RequiredArgsConstructor;
@@ -10,9 +11,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -33,6 +32,7 @@ public class LlmSummaryService implements SummaryGenerator {
     private final MeetingProperties meetingProperties;
     private final RuleBasedSummaryGenerator ruleFallback;
     private final ObjectMapper objectMapper;
+    private final OutboundHttpHelper outboundHttpHelper;
 
     @Override
     public String generateSummaryMarkdown(String meetingTitle, String fullText, List<TranscriptSegment> segments) {
@@ -72,15 +72,9 @@ public class LlmSummaryService implements SummaryGenerator {
 
             byte[] requestBytes = objectMapper.writeValueAsBytes(payload);
 
-            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-            int timeoutMs = Math.max(20, llmCfg.getTimeoutSeconds()) * 1000;
-            factory.setConnectTimeout(15_000);
-            factory.setReadTimeout(timeoutMs);
-            RestTemplate restTemplate = new RestTemplate(factory);
-
             log.info("调用 LLM 生成结构化纪要: endpoint={}, model={}", endpoint, llmCfg.getModel());
-            ResponseEntity<byte[]> resp = restTemplate.postForEntity(
-                    endpoint, new HttpEntity<>(requestBytes, headers), byte[].class
+            ResponseEntity<byte[]> resp = outboundHttpHelper.postForBytes(
+                    endpoint, new HttpEntity<>(requestBytes, headers), llmCfg.getTimeoutSeconds()
             );
 
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
